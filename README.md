@@ -5,7 +5,8 @@ Mundo, personagens, itens e textos são originais.
 
 - `lib/balance.dart`: todos os números do jogo
 - `lib/game.dart`: regras, sem dependência de Flutter
-- `lib/main.dart`: telas
+- `lib/main.dart`: início, virada do dia e gravação
+- `lib/tabs.dart`: as quatro telas
 - `lib/scene.dart`: cena de combate (Flame)
 
 ```
