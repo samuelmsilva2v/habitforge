@@ -5,69 +5,179 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game.dart';
 
-const _skies = [Color(0xFF8FD3E8), Color(0xFF9CCFA4), Color(0xFF5B7FA0)];
-const _hills = [Color(0xFF7DB86A), Color(0xFF4E8757), Color(0xFF45607F)];
-const _grounds = [Color(0xFF5B9A4B), Color(0xFF3A6B42), Color(0xFF344A63)];
-const _monsterColors = [
-  [Color(0xFF9A7B62), Color(0xFFC9574E)],
-  [Color(0xFFB08A3E), Color(0xFF8E5AA8)],
-  [Color(0xFF6FB3B0)],
+/// Camadas do cenário e a faixa vertical da imagem que aparece na cena.
+const _scenery = [
+  (['campos_1', 'campos_2', 'campos_3'], 56.0, 216.0),
+  (['bosque_1', 'bosque_2'], 55.0, 220.0),
+  (['ruinas_1', 'ruinas_2', 'ruinas_3'], 33.0, 192.0),
+];
+
+/// Na ordem de [regionMonsters].
+const _enemies = [
+  ['rato', 'cogumelo'],
+  ['saqueador', 'olho'],
+  ['guarda'],
 ];
 
 Color vocationColor(Vocation? v) => switch (v) {
-  Vocation.cavaleiro => const Color(0xFFB5473C),
-  Vocation.sentinela => const Color(0xFF3F7D4E),
-  Vocation.druida => const Color(0xFF2F8F8A),
-  Vocation.feiticeiro => const Color(0xFF6A54B0),
+  Vocation.cavaleiro => const Color(0xFFC92A2A),
+  Vocation.sentinela => const Color(0xFF1D6C2E),
+  Vocation.druida => const Color(0xFF0E7C7B),
+  Vocation.feiticeiro => const Color(0xFF6E3CBC),
   null => const Color(0xFF8A6B4A),
 };
 
-/// Cena de combate com formas simples, no lugar da arte definitiva.
+String _heroSheet(Vocation? v, String action) =>
+    'hero/${v?.name ?? 'aventureiro'}_$action.png';
+String _enemySheet(String name, String action) => 'enemies/${name}_$action.png';
+
 class BattleScene extends FlameGame {
   BattleScene(this._g)
     : _region = _g.region,
       _monster = _g.monster,
       _monsterHp = _g.monsterHpLeft,
-      _hp = _g.hp;
+      _hp = _g.hp,
+      _xp = _g.xp,
+      _vocation = _g.vocation;
 
   Game _g;
-  int _region, _monster, _monsterHp, _hp;
-  late final _Figure _hero = _Figure(_paintHero);
-  late final _Figure _enemy = _Figure(_paintMonster);
+  int _region, _monster, _monsterHp, _hp, _xp;
+  Vocation? _vocation;
+  late final _Figure _hero = _Hero(() => _g);
+  late final _Figure _enemy = _Figure();
 
-  double get _floor => size.y * 0.78;
+  double get _floor => size.y * 0.84;
 
   @override
-  Future<void> onLoad() async => addAll([_hero, _enemy]);
+  Color backgroundColor() => const Color(0xFF8FD3E8);
+
+  @override
+  Future<void> onLoad() async {
+    await images.loadAll([
+      for (final (layers, _, _) in _scenery)
+        for (final l in layers) 'scenery/$l.png',
+      for (final v in [null, ...Vocation.values])
+        for (final a in ['idle', 'attack', 'hit']) _heroSheet(v, a),
+      for (final e in _enemies.expand((r) => r))
+        for (final a in ['idle', 'attack', 'hit', 'death']) _enemySheet(e, a),
+    ]);
+    _hero
+      ..size = Vector2.all(150)
+      ..anchor = const Anchor(0.5, 95 / 150)
+      ..scale = Vector2.all(2);
+    _heroIdle();
+    _enemyIdle();
+    addAll([_enemy, _hero]);
+  }
 
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    _place();
-  }
-
-  void _place() {
     _hero.home = Vector2(size.x * 0.28, _floor);
     _enemy.home = Vector2(size.x * 0.72, _floor);
+  }
+
+  /// Os quadros são quadrados, lado a lado na mesma imagem.
+  SpriteAnimation _strip(String path, {bool loop = false}) {
+    final image = images.fromCache(path);
+    return SpriteAnimation.fromFrameData(
+      image,
+      SpriteAnimationData.sequenced(
+        amount: image.width ~/ image.height,
+        stepTime: loop ? 0.13 : 0.09,
+        textureSize: Vector2.all(image.height.toDouble()),
+        loop: loop,
+      ),
+    );
+  }
+
+  void _heroIdle() =>
+      _hero.animation = _strip(_heroSheet(_vocation, 'idle'), loop: true);
+
+  void _heroDo(String action) =>
+      _hero.play(_strip(_heroSheet(_vocation, action)), _heroIdle);
+
+  void _enemyIdle() {
+    final name = _enemies[_region][_monster];
+    final rat = name == 'rato'; // pacote com quadros menores
+    _enemy
+      ..animation = _strip(_enemySheet(name, 'idle'), loop: true)
+      ..size = Vector2.all(rat ? 64 : 150)
+      ..anchor = Anchor(0.5, rat ? 1 : 101 / 150)
+      ..scale = rat ? Vector2(-3, 3) : Vector2(-2, 2);
+  }
+
+  void _enemyDo(String name, String action) =>
+      _enemy.play(_strip(_enemySheet(name, action)), _enemyIdle);
+
+  void _after(double seconds, void Function() then) =>
+      add(TimerComponent(period: seconds, removeOnFinish: true, onTick: then));
+
+  /// Anima o golpe e chama [land] quando ele acerta.
+  void _heroAttack(void Function() land) {
+    _heroDo('attack');
+    final v = _vocation;
+    if (v == null || v == Vocation.cavaleiro) {
+      _hero.lunge(size.x * 0.2, hold: 0.16);
+      _after(0.18, land);
+      return;
+    }
+    _after(0.18, () {
+      add(
+        _Shot(v, _hero.home + Vector2(60, -44))..addAll([
+          MoveToEffect(
+            _enemy.home + Vector2(0, -44),
+            EffectController(duration: 0.16),
+          ),
+          RemoveEffect(delay: 0.16),
+        ]),
+      );
+      _after(0.16, land);
+    });
   }
 
   /// Compara com o estado anterior e anima o que mudou.
   void sync(Game g) {
     final sameMonster = g.region == _region && g.monster == _monster;
-    if (g.hp < _hp) {
-      _enemy.lunge(-40);
-      _float('-${_hp - g.hp}', _hero.home, const Color(0xFFD33A2C));
-    } else if (g.monsterHpLeft < _monsterHp && sameMonster) {
-      _hero.lunge(40);
-      _float('-${_monsterHp - g.monsterHpLeft}', _enemy.home, Colors.white);
-    } else if (g.monsterHpLeft != _monsterHp && g.region == _region) {
-      _hero.lunge(40);
+    final moved = g.region != _region;
+    // Desfazer uma tarefa devolve vida ao monstro, mas tira XP do herói.
+    final killed =
+        !moved && g.xp > _xp && (!sameMonster || g.monsterHpLeft > _monsterHp);
+    final hurt = g.hp < _hp;
+    final hit = sameMonster && g.monsterHpLeft < _monsterHp;
+    if (isLoaded) {
+      final name = _enemies[_region][_monster];
+      if (hurt) {
+        final damage = _hp - g.hp;
+        _enemyDo(name, 'attack');
+        final archer = name == 'rato'; // atira de longe, no fim da animação
+        if (!archer) _enemy.lunge(-size.x * 0.2, hold: 0.5);
+        _after(archer ? 0.72 : 0.5, () {
+          _heroDo('hit');
+          _float('-$damage', _hero.home, const Color(0xFFD33A2C));
+        });
+      } else if (killed) {
+        _heroAttack(() => _enemyDo(name, 'death'));
+      } else if (hit) {
+        final damage = _monsterHp - g.monsterHpLeft;
+        _heroAttack(() {
+          _enemyDo(name, 'hit');
+          _float('-$damage', _enemy.home, Colors.white);
+        });
+      }
     }
+    final newLook = g.vocation != _vocation;
     _g = g;
     _region = g.region;
     _monster = g.monster;
     _monsterHp = g.monsterHpLeft;
     _hp = g.hp;
+    _xp = g.xp;
+    _vocation = g.vocation;
+    if (!isLoaded) return;
+    if (newLook) _heroIdle();
+    // Depois da animação, o monstro novo entra por [_enemyIdle].
+    if (moved || (!sameMonster && !killed && !hurt)) _enemyIdle();
   }
 
   void _float(String text, Vector2 at, Color color) {
@@ -75,7 +185,7 @@ class BattleScene extends FlameGame {
       TextComponent(
         text: text,
         anchor: Anchor.center,
-        position: at - Vector2(0, 90),
+        position: at - Vector2(0, 104),
         textRenderer: TextPaint(
           style: TextStyle(
             color: color,
@@ -95,72 +205,27 @@ class BattleScene extends FlameGame {
   void render(Canvas canvas) {
     final w = size.x, h = size.y;
     canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, w, h),
-      Paint()..color = _skies[_g.region],
-    );
-    final hill = Paint()..color = _hills[_g.region];
-    canvas.drawOval(Rect.fromLTWH(-w * .2, h * .45, w * .8, h * .8), hill);
-    canvas.drawOval(Rect.fromLTWH(w * .4, h * .52, w * .9, h * .7), hill);
-    canvas.drawRect(
-      Rect.fromLTWH(0, _floor, w, h - _floor),
-      Paint()..color = _grounds[_g.region],
-    );
-    super.render(canvas);
-  }
-
-  void _paintHero(Canvas c) {
-    final plus = _g.equipped.values.fold(0, (m, i) => i.plus > m ? i.plus : m);
-    if (plus > 0) {
-      final glow = plus >= 6
-          ? const Color(0xFFC58BFF)
-          : plus >= 4
-          ? const Color(0xFFFFC94D)
-          : Colors.white;
-      c.drawOval(
-        const Rect.fromLTWH(-30, -74, 60, 78),
-        Paint()
-          ..color = glow.withValues(alpha: 0.35 + plus * 0.07)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
-      );
+    final (layers, top, bottom) = _scenery[_region];
+    final zoom = h / (bottom - top);
+    final paint = Paint()..isAntiAlias = false;
+    for (final l in layers) {
+      final image = images.fromCache('scenery/$l.png');
+      final iw = image.width.toDouble();
+      for (var x = 0.0; x < w; x += iw * zoom) {
+        canvas.drawImageRect(
+          image,
+          Rect.fromLTRB(0, top, iw, bottom),
+          Rect.fromLTWH(x, 0, iw * zoom, h),
+          paint,
+        );
+      }
     }
-    final cloth = Paint()..color = vocationColor(_g.vocation);
-    final dark = Paint()..color = const Color(0xFF3B3340);
-    final skin = Paint()..color = const Color(0xFFE2B48C);
-    final metal = Paint()..color = const Color(0xFFDDE4EA);
-    c.drawRect(const Rect.fromLTWH(-12, -18, 9, 18), dark);
-    c.drawRect(const Rect.fromLTWH(3, -18, 9, 18), dark);
-    c.drawRect(const Rect.fromLTWH(-15, -46, 30, 30), cloth);
-    c.drawRect(const Rect.fromLTWH(-10, -64, 20, 18), skin);
-    c.drawRect(const Rect.fromLTWH(-12, -68, 24, 8), dark);
-    c.drawRect(const Rect.fromLTWH(3, -57, 4, 4), dark);
-    c.drawRect(const Rect.fromLTWH(15, -38, 30, 5), metal);
-    c.drawRect(const Rect.fromLTWH(15, -42, 4, 13), dark);
-  }
-
-  void _paintMonster(Canvas c) {
-    final body = Paint()..color = _monsterColors[_g.region][_g.monster];
-    final eye = Paint()..color = Colors.white;
-    final dark = Paint()..color = const Color(0xFF2B2530);
-    c.drawRRect(
-      RRect.fromRectAndCorners(
-        const Rect.fromLTWH(-28, -48, 56, 48),
-        topLeft: const Radius.circular(26),
-        topRight: const Radius.circular(26),
-      ),
-      body,
-    );
-    c.drawRect(const Rect.fromLTWH(-18, -34, 11, 11), eye);
-    c.drawRect(const Rect.fromLTWH(1, -34, 11, 11), eye);
-    c.drawRect(const Rect.fromLTWH(-18, -30, 5, 6), dark);
-    c.drawRect(const Rect.fromLTWH(1, -30, 5, 6), dark);
-    c.drawRect(const Rect.fromLTWH(-18, -14, 28, 4), dark);
+    super.render(canvas);
   }
 }
 
-class _Figure extends PositionComponent {
-  _Figure(this._paint);
-  final void Function(Canvas) _paint;
+class _Figure extends SpriteAnimationComponent {
+  _Figure() : super(size: Vector2.zero(), paint: Paint()..isAntiAlias = false);
 
   set home(Vector2 v) {
     removeAll(children.whereType<MoveByEffect>().toList());
@@ -171,16 +236,80 @@ class _Figure extends PositionComponent {
   Vector2 get home => _home;
   Vector2 _home = Vector2.zero();
 
-  void lunge(double dx) {
+  void play(SpriteAnimation once, void Function() then) {
+    animation = once;
+    animationTicker!.onComplete = then;
+  }
+
+  void lunge(double dx, {required double hold}) {
     home = _home;
     add(
       MoveByEffect(
         Vector2(dx, 0),
-        EffectController(duration: 0.1, reverseDuration: 0.2),
+        EffectController(
+          duration: 0.12,
+          atMaxDuration: hold,
+          reverseDuration: 0.18,
+        ),
       ),
     );
   }
+}
+
+class _Hero extends _Figure {
+  _Hero(this._game);
+  final Game Function() _game;
+
+  /// Brilho que cresce com o maior aprimoramento equipado.
+  @override
+  void render(Canvas canvas) {
+    final plus = _game().equipped.values.fold(
+      0,
+      (m, i) => i.plus > m ? i.plus : m,
+    );
+    if (plus > 0) {
+      final glow = plus >= 6
+          ? const Color(0xFFC58BFF)
+          : plus >= 4
+          ? const Color(0xFFFFC94D)
+          : Colors.white;
+      canvas.drawOval(
+        const Rect.fromLTWH(57, 50, 36, 48),
+        Paint()
+          ..color = glow.withValues(alpha: 0.35 + plus * 0.07)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      );
+    }
+    super.render(canvas);
+  }
+}
+
+/// Flecha do Sentinela ou esfera dos magos.
+class _Shot extends PositionComponent {
+  _Shot(this._vocation, Vector2 at) : super(position: at);
+  final Vocation _vocation;
 
   @override
-  void render(Canvas canvas) => _paint(canvas);
+  void render(Canvas canvas) {
+    if (_vocation == Vocation.sentinela) {
+      canvas.drawRect(
+        const Rect.fromLTWH(-30, -2, 42, 4),
+        Paint()..color = const Color(0xFFF3E3C2),
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(12, -5, 10, 10),
+        Paint()..color = Colors.white,
+      );
+    } else {
+      final color = vocationColor(_vocation);
+      canvas.drawCircle(
+        Offset.zero,
+        14,
+        Paint()
+          ..color = color
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      );
+      canvas.drawCircle(Offset.zero, 6, Paint()..color = Colors.white);
+    }
+  }
 }
