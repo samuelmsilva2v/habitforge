@@ -14,7 +14,6 @@ enum Slot { arma, armadura, capacete, escudo }
 
 const regionNames = ['Campos de Auren', 'Bosque Velho', 'Ruínas Submersas'];
 
-/// Nomes provisórios até a escolha da arte.
 const regionMonsters = [
   ['Rato de Celeiro', 'Cogumelo Errante'],
   ['Saqueador da Mata', 'Olho Alado'],
@@ -183,6 +182,9 @@ class Game {
   Vocation? vocation;
   int? travelFrom, travelTo;
   Corpse? corpse;
+
+  /// Só para a tela de morte; não é gravado.
+  ({int xp, int from, int to})? lastDeath;
 
   /// Pontos na ordem em que foram gastos: perder nível remove os últimos.
   List<Attr> spent = [];
@@ -481,7 +483,9 @@ class Game {
         _say('Seus pertences ficaram no local da queda.');
       }
     }
+    final from = level;
     _loseXp(lost);
+    lastDeath = (xp: lost, from: from, to: level);
     hp = maxHp;
   }
 
