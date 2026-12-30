@@ -19,12 +19,11 @@ const _enemies = [
   ['guarda'],
 ];
 
-Color vocationColor(Vocation? v) => switch (v) {
+Color vocationColor(Vocation v) => switch (v) {
   Vocation.cavaleiro => const Color(0xFFC92A2A),
   Vocation.sentinela => const Color(0xFF1D6C2E),
   Vocation.druida => const Color(0xFF0E7C7B),
   Vocation.feiticeiro => const Color(0xFF6E3CBC),
-  null => const Color(0xFF8A6B4A),
 };
 
 String _heroSheet(Vocation? v, String action) =>

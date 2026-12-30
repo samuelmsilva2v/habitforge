@@ -3,113 +3,89 @@ import 'package:material_ui/material_ui.dart';
 
 import 'balance.dart';
 import 'game.dart';
+import 'pages.dart';
 import 'scene.dart';
+import 'ui.dart';
 
-typedef Act = void Function(VoidCallback change);
-
-const difficultyNames = ['Fácil', 'Média', 'Difícil'];
-const typeNames = ['Diária', 'Hábito', 'Afazer'];
-const weekdayNames = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-const slotNames = ['Arma', 'Armadura', 'Capacete', 'Escudo'];
-const slotIcons = [
-  Icons.colorize,
-  Icons.checkroom,
-  Icons.sports_mma,
-  Icons.shield,
+const _types = [
+  ('Diária', Icons.event_repeat),
+  ('Hábito', Icons.bolt),
+  ('Afazer', Icons.task_alt),
 ];
-const attrInfo = {
+const _weekdays = [
+  ('Seg', 'Segunda-feira'),
+  ('Ter', 'Terça-feira'),
+  ('Qua', 'Quarta-feira'),
+  ('Qui', 'Quinta-feira'),
+  ('Sex', 'Sexta-feira'),
+  ('Sáb', 'Sábado'),
+  ('Dom', 'Domingo'),
+];
+const _slots = [
+  ('Arma', Icons.colorize),
+  ('Armadura', Icons.checkroom),
+  ('Capacete', Icons.sports_mma),
+  ('Escudo', Icons.shield_outlined),
+];
+const _attrs = {
   Attr.forca: ('Força', 'Mais dano nos monstros'),
   Attr.vigor: ('Vigor', 'Mais vida e menos dano ao falhar'),
   Attr.disciplina: ('Disciplina', 'XP extra que cresce com a sequência'),
   Attr.sorte: ('Sorte', 'Mais ouro, itens e chance no aprimoramento'),
 };
-const vocationInfo = {
-  Vocation.cavaleiro: (
-    'Cavaleiro',
-    'Mais vida, e a primeira falha do dia dói metade. Dano menor.',
-  ),
-  Vocation.sentinela: (
-    'Sentinela',
-    'Arqueiro: mais ouro e itens, e afazeres também atacam. Sem proteção.',
-  ),
-  Vocation.druida: (
-    'Druida',
-    'Recupera vida a cada diária cumprida. Dano menor.',
-  ),
-  Vocation.feiticeiro: (
-    'Feiticeiro',
-    'Dano cresce com a sequência de dias. Pouca vida.',
-  ),
-};
-
-String shortDate(int day) {
-  final d = dateOf(day);
-  return '${'${d.day}'.padLeft(2, '0')}/${'${d.month}'.padLeft(2, '0')}';
-}
-
-Future<bool> confirm(
-  BuildContext context,
-  String title,
-  String body,
-  String action,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Voltar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
 
 class _Header extends StatelessWidget {
-  const _Header(this.text);
+  const _Header(this.text, {this.icon, this.color, this.trailing});
   final String text;
+  final IconData? icon;
+  final Color? color;
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Semantics(
-      header: true,
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-    ),
-  );
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar(this.label, this.value, this.max, this.color);
-  final String label;
-  final int value, max;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      spacing: 4,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [Text(label), Text('$value / $max')],
+        if (icon != null) Icon(icon, size: 18, color: color),
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(text, style: context.text.titleMedium),
+          ),
         ),
-        LinearProgressIndicator(
-          value: value / max,
-          minHeight: 10,
-          color: color,
-          backgroundColor: color.withValues(alpha: 0.2),
-        ),
+        ?trailing,
       ],
     ),
   );
 }
+
+/// Lista com o espaçamento padrão das abas.
+class _TabList extends StatelessWidget {
+  const _TabList(this.children, {this.bottom = 16});
+  final List<Widget> children;
+  final double bottom;
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.fromLTRB(16, 12, 16, bottom),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: children,
+    ),
+  );
+}
+
+/// Dois cartões por linha, com a mesma altura.
+Widget _pair(Widget a, Widget b) => IntrinsicHeight(
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      Expanded(child: a),
+      Expanded(child: b),
+    ],
+  ),
+);
 
 // ---------- Herói ----------
 
@@ -129,6 +105,7 @@ class HeroTab extends StatefulWidget {
 
 class _HeroTabState extends State<HeroTab> {
   late final scene = BattleScene(widget.game);
+  bool fullLog = false;
 
   @override
   void didUpdateWidget(HeroTab old) {
@@ -136,192 +113,509 @@ class _HeroTabState extends State<HeroTab> {
     scene.sync(widget.game);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final g = widget.game;
-    final dailies = g.tasks.where((t) => g.isDue(t, g.day)).toList();
-    final habits = g.tasks.where((t) => t.type == TaskType.habit).toList();
-    final todos = g.tasks.where((t) => t.type == TaskType.todo).toList();
-    final floor = Game.xpForLevel(g.level);
-
-    Widget check(Task t) => CheckboxListTile(
-      controlAffinity: ListTileControlAffinity.leading,
-      title: Text(t.title),
-      subtitle: Text(difficultyNames[t.difficulty.index]),
-      value: t.doneDay == g.day,
-      onChanged: (_) => widget.act(() => g.toggle(t)),
-    );
-
-    return ListView(
+  Widget _stat(
+    IconData icon,
+    String label,
+    int value,
+    int max,
+    Color color,
+    Color track, {
+    bool big = false,
+  }) => Panel(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    child: Column(
+      spacing: 4,
       children: [
-        SizedBox(height: 190, child: GameWidget(game: scene)),
-        _Bar(
-          g.monsterName,
-          g.monsterHpLeft,
-          g.monsterMaxHp,
-          const Color(0xFF8E5AA8),
+        Row(
+          spacing: 4,
+          children: [
+            Icon(icon, size: 16, color: color),
+            Expanded(
+              child: Text(
+                label,
+                style: big ? context.text.titleMedium : context.text.labelSmall,
+              ),
+            ),
+            Text(
+              '$value/$max',
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ],
         ),
-        _Bar('Vida', g.hp, g.maxHp, const Color(0xFFB5473C)),
-        _Bar(
-          'XP',
-          g.xp - floor,
-          Game.xpForLevel(g.level + 1) - floor,
-          const Color(0xFF3F7D4E),
+        ExcludeSemantics(
+          child: LinearProgressIndicator(
+            value: value / max,
+            minHeight: big ? 10 : 8,
+            borderRadius: BorderRadius.circular(99),
+            color: color,
+            backgroundColor: track,
+          ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+      ],
+    ),
+  );
+
+  Widget _check(Task t) {
+    final done = t.doneDay == widget.game.day;
+    final d = t.difficulty.index;
+    final easy = t.difficulty == Difficulty.easy && !done;
+    return MergeSemantics(
+      child: Semantics(
+        checked: done,
+        child: Panel(
+          padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+          color: done ? context.colors.muted : null,
+          onTap: () => widget.act(() => widget.game.toggle(t)),
           child: Row(
+            spacing: 8,
             children: [
-              Expanded(child: Text('Sequência: ${g.streak} dias')),
-              TextButton.icon(
-                onPressed: g.potions > 0 && g.hp < g.maxHp
-                    ? () => widget.act(g.drinkPotion)
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: done ? context.scheme.secondary : null,
+                  borderRadius: BorderRadius.circular(
+                    t.type == TaskType.todo ? 18 : 12,
+                  ),
+                  border: Border.all(
+                    width: 2,
+                    color: done
+                        ? context.scheme.secondary
+                        : context.scheme.primary,
+                  ),
+                ),
+                child: done
+                    ? Icon(
+                        Icons.check,
+                        size: 20,
+                        color: context.scheme.onSecondary,
+                      )
                     : null,
-                icon: const Icon(Icons.local_drink),
-                label: Text('Poção (${g.potions})'),
+              ),
+              Expanded(
+                child: Text(
+                  t.title,
+                  style: context.text.bodyLarge!.copyWith(
+                    color: done ? context.scheme.onSurfaceVariant : null,
+                    decoration: done ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+              Pill(
+                difficultyNames[d] + (done ? ' · Feita' : ''),
+                icon: done ? null : difficultyIcons[d],
+                radius: 8,
+                color: easy
+                    ? context.scheme.secondaryContainer
+                    : done
+                    ? context.scheme.surfaceContainer
+                    : null,
+                onColor: easy ? context.scheme.onSecondaryContainer : null,
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _habit(Task t) => Panel(
+    padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+    child: Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(t.title, style: context.text.bodyLarge),
+              Text(
+                '${t.negative ? 'Hábito ruim' : 'Bom'}'
+                ' · ${t.countOn(widget.game.day)}x hoje',
+                style: context.text.labelSmall!.copyWith(
+                  color: t.negative
+                      ? context.scheme.error
+                      : context.scheme.secondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: t.negative ? 'Cedi: ${t.title}' : 'Fiz: ${t.title}',
+          onPressed: () => widget.onHabit(t),
+          style: IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: t.negative
+                ? context.scheme.errorContainer
+                : context.scheme.secondaryContainer,
+            foregroundColor: t.negative
+                ? context.scheme.onErrorContainer
+                : context.scheme.onSecondaryContainer,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          icon: Icon(t.negative ? Icons.remove : Icons.add),
+        ),
+      ],
+    ),
+  );
+
+  String _corpseText(Game g, int pending, bool hasDailies) {
+    final c = g.corpse!;
+    final n = c.items.length + c.potions;
+    final what = n == 1 ? 'seu item' : 'seus $n itens';
+    if (c.day == g.day || !hasDailies) {
+      return 'Pertences caídos: cumpra todas as diárias do próximo dia ativo '
+          'para recuperar $what.';
+    }
+    return pending == 0
+        ? 'Tudo cumprido: você recupera $what na virada do dia.'
+        : 'Pertences caídos: cumpra mais '
+              '${plural(pending, 'diária', 'diárias')} hoje para recuperar '
+              '$what.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.game;
+    final dailies = g.tasks.where((t) => g.isDue(t, g.day)).toList();
+    final habits = g.tasks.where((t) => t.type == TaskType.habit);
+    final todos = g.tasks.where((t) => t.type == TaskType.todo);
+    final pending = dailies.where((t) => t.doneDay != g.day);
+    final done = dailies.where((t) => t.doneDay == g.day);
+    final floor = Game.xpForLevel(g.level);
+
+    return ListView(
+      children: [
         if (g.corpse != null)
-          const Card(
-            margin: EdgeInsets.all(12),
-            child: ListTile(
-              leading: Icon(Icons.warning_amber),
-              title: Text('Há pertences seus caídos'),
-              subtitle: Text(
-                'Cumpra todas as diárias do próximo dia ativo '
-                'para recuperá-los.',
+          Container(
+            color: context.scheme.tertiaryContainer,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              spacing: 12,
+              children: [
+                Icon(
+                  Icons.backpack_outlined,
+                  color: context.scheme.onTertiaryContainer,
+                ),
+                Expanded(
+                  child: Text(
+                    _corpseText(g, pending.length, dailies.isNotEmpty),
+                    style: context.text.labelMedium!.copyWith(
+                      color: context.scheme.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Container(
+          height: 190,
+          foregroundDecoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: context.scheme.outlineVariant),
+            ),
+          ),
+          child: GameWidget(game: scene),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              if (g.tasks.isNotEmpty)
+                _stat(
+                  Icons.pest_control,
+                  g.monsterName,
+                  g.monsterHpLeft,
+                  g.monsterMaxHp,
+                  context.colors.monster,
+                  context.colors.monsterSoft,
+                  big: true,
+                ),
+              _pair(
+                _stat(
+                  Icons.favorite,
+                  'Vida',
+                  g.hp,
+                  g.maxHp,
+                  context.colors.hp,
+                  context.colors.hpSoft,
+                ),
+                _stat(
+                  Icons.star,
+                  'XP',
+                  g.xp - floor,
+                  Game.xpForLevel(g.level + 1) - floor,
+                  context.colors.xp,
+                  context.colors.xpSoft,
+                ),
               ),
-            ),
+              if (g.tasks.isEmpty)
+                _welcome()
+              else
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
+                    Flexible(
+                      child: Pill(
+                        'Sequência: ${plural(g.streak, 'dia', 'dias')}',
+                        icon: Icons.local_fire_department,
+                        color: context.scheme.primaryContainer,
+                        onColor: context.scheme.onPrimaryContainer,
+                      ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: g.potions > 0 && g.hp < g.maxHp
+                          ? () => widget.act(g.drinkPotion)
+                          : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.colors.hpSoft,
+                        foregroundColor: context.colors.hp,
+                        side: g.potions > 0 && g.hp < g.maxHp
+                            ? BorderSide(color: context.colors.hp)
+                            : null,
+                      ),
+                      icon: const Icon(Icons.science_outlined, size: 18),
+                      label: Text('Poção (${g.potions})'),
+                    ),
+                  ],
+                ),
+              if (g.travelling(g.day))
+                Notice(
+                  Icons.luggage,
+                  'Em viagem: diárias pausadas.',
+                  context.scheme.primaryContainer,
+                  context.scheme.onPrimaryContainer,
+                )
+              else if (dailies.isNotEmpty) ...[
+                _Header(
+                  'Diárias de hoje',
+                  trailing: Text(
+                    pending.isEmpty
+                        ? 'Tudo cumprido'
+                        : plural(pending.length, 'pendente', 'pendentes'),
+                    style: context.text.labelSmall!.copyWith(
+                      color: context.scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                for (final t in pending) _check(t),
+                for (final t in done) _check(t),
+              ],
+              if (habits.isNotEmpty) const _Header('Hábitos'),
+              for (final t in habits) _habit(t),
+              if (todos.isNotEmpty) const _Header('Afazeres'),
+              for (final t in todos) _check(t),
+              if (g.tasks.isNotEmpty) _log(g),
+            ],
           ),
-        if (g.tasks.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Crie sua primeira tarefa na aba Tarefas. '
-              'Cumpri-la é o que faz seu herói atacar.',
-            ),
-          ),
-        if (g.travelling(g.day))
-          const _Header('Em viagem: diárias pausadas')
-        else if (dailies.isNotEmpty) ...[
-          const _Header('Diárias de hoje'),
-          for (final t in dailies) check(t),
-        ],
-        if (habits.isNotEmpty) ...[
-          const _Header('Hábitos'),
-          for (final t in habits)
-            ListTile(
-              title: Text(t.title),
-              subtitle: Text('${t.countOn(g.day)}x hoje'),
-              trailing: IconButton.filledTonal(
-                tooltip: t.negative ? 'Cedi: ${t.title}' : 'Fiz: ${t.title}',
-                onPressed: () => widget.onHabit(t),
-                icon: Icon(t.negative ? Icons.remove : Icons.add),
-              ),
-            ),
-        ],
-        if (todos.isNotEmpty) ...[
-          const _Header('Afazeres'),
-          for (final t in todos) check(t),
-        ],
-        const _Header('Registro'),
-        for (final line in g.log.reversed.take(8))
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-            child: Text(line, style: const TextStyle(fontFamily: 'monospace')),
-          ),
-        const SizedBox(height: 16),
+        ),
       ],
     );
   }
+
+  Widget _welcome() => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: Panel(
+      radius: 16,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        spacing: 12,
+        children: [
+          Disc(vocationInfo[widget.game.vocation]?.$3 ?? Icons.shield),
+          Text(
+            'Seu herói espera por você',
+            textAlign: TextAlign.center,
+            style: context.text.headlineSmall,
+          ),
+          const Text(
+            'Crie sua primeira tarefa. Cumpri-la é o que faz seu herói atacar.',
+            textAlign: TextAlign.center,
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => editTask(context, widget.game, widget.act),
+              child: const Text('Criar primeira tarefa'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// Mostra a última linha; tocar abre as oito mais recentes.
+  Widget _log(Game g) => Semantics(
+    button: true,
+    hint: fullLog ? 'Recolher o registro' : 'Ver mais do registro',
+    child: Panel(
+      color: context.scheme.surfaceContainerLow,
+      onTap: () => setState(() => fullLog = !fullLog),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Icon(Icons.history, size: 16, color: context.scheme.onSurfaceVariant),
+          Expanded(
+            child: Text(
+              g.log.reversed.take(fullLog ? 8 : 1).join('\n'),
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                color: context.scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Icon(fullLog ? Icons.expand_less : Icons.expand_more, size: 16),
+        ],
+      ),
+    ),
+  );
 }
 
 // ---------- Tarefas ----------
+
+Future<void> editTask(
+  BuildContext context,
+  Game game,
+  Act act, [
+  Task? task,
+]) async {
+  final r = await showModalBottomSheet<_TaskDraft>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) => _TaskForm(task),
+  );
+  if (r == null) return;
+  act(() {
+    if (task == null) {
+      game.addTask(
+        r.title,
+        r.type,
+        difficulty: r.difficulty,
+        weekdays: r.weekdays,
+        negative: r.type == TaskType.habit && r.negative,
+      );
+    } else {
+      task
+        ..title = r.title
+        ..difficulty = r.difficulty
+        ..weekdays = r.weekdays
+        ..negative = r.negative;
+    }
+  });
+}
 
 class TasksTab extends StatelessWidget {
   const TasksTab({super.key, required this.game, required this.act});
   final Game game;
   final Act act;
 
-  Future<void> _edit(BuildContext context, [Task? task]) async {
-    final r = await showModalBottomSheet<_TaskDraft>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _TaskForm(task),
-    );
-    if (r == null) return;
-    act(() {
-      if (task == null) {
-        game.addTask(
-          r.title,
-          r.type,
-          difficulty: r.difficulty,
-          weekdays: r.weekdays,
-          negative: r.type == TaskType.habit && r.negative,
-        );
-      } else {
-        task
-          ..title = r.title
-          ..difficulty = r.difficulty
-          ..weekdays = r.weekdays
-          ..negative = r.negative;
-      }
-    });
-  }
-
   String _describe(Task t) => [
     difficultyNames[t.difficulty.index],
-    if (t.type == TaskType.habit) t.negative ? 'negativo' : 'positivo',
-    if (t.type == TaskType.daily)
-      t.weekdays.length == 7
-          ? 'todos os dias'
-          : [
-              for (var d = 1; d <= 7; d++)
-                if (t.weekdays.contains(d)) weekdayNames[d - 1],
-            ].join(', '),
+    switch (t.type) {
+      TaskType.habit => t.negative ? 'Negativo (−)' : 'Positivo (+)',
+      TaskType.todo => 'Tarefa única',
+      TaskType.daily when t.weekdays.length == 7 => 'Todos os dias',
+      TaskType.daily => [
+        for (var d = 1; d <= 7; d++)
+          if (t.weekdays.contains(d)) _weekdays[d - 1].$1,
+      ].join(', '),
+    },
   ].join(' · ');
+
+  Widget _row(BuildContext context, Task t) => Panel(
+    padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+    onTap: () => editTask(context, game, act, t),
+    child: Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(t.title, style: context.text.bodyLarge),
+              Text(
+                _describe(t),
+                style: context.text.labelSmall!.copyWith(
+                  color: t.type != TaskType.habit
+                      ? context.scheme.onSurfaceVariant
+                      : t.negative
+                      ? context.scheme.error
+                      : context.scheme.secondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Excluir ${t.title}',
+          color: context.scheme.error,
+          icon: const Icon(Icons.delete_outline, size: 20),
+          onPressed: () async {
+            if (await confirm(
+              context,
+              'Excluir tarefa?',
+              '"${t.title}" será removida.',
+              'Excluir',
+            )) {
+              act(() => game.tasks.remove(t));
+            }
+          },
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
     floatingActionButton: FloatingActionButton.extended(
-      onPressed: () => _edit(context),
+      onPressed: () => editTask(context, game, act),
       icon: const Icon(Icons.add),
       label: const Text('Nova tarefa'),
     ),
     body: game.tasks.isEmpty
         ? const Center(child: Text('Nenhuma tarefa ainda.'))
-        : ListView(
-            padding: const EdgeInsets.only(bottom: 88),
-            children: [
-              for (final type in TaskType.values)
-                if (game.tasks.any((t) => t.type == type)) ...[
-                  _Header(typeNames[type.index]),
-                  for (final t in game.tasks.where((t) => t.type == type))
-                    ListTile(
-                      title: Text(t.title),
-                      subtitle: Text(_describe(t)),
-                      onTap: () => _edit(context, t),
-                      trailing: IconButton(
-                        tooltip: 'Excluir ${t.title}',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          if (await confirm(
-                            context,
-                            'Excluir tarefa?',
-                            '"${t.title}" será removida.',
-                            'Excluir',
-                          )) {
-                            act(() => game.tasks.remove(t));
-                          }
-                        },
-                      ),
-                    ),
-                ],
-            ],
-          ),
+        : _TabList(bottom: 88, [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Gerenciar tarefas',
+                    style: context.text.headlineSmall,
+                  ),
+                ),
+                Text(
+                  'Toque para editar',
+                  style: context.text.labelSmall!.copyWith(
+                    color: context.scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            for (final type in TaskType.values)
+              if (game.tasks.any((t) => t.type == type)) ...[
+                _Header(
+                  _types[type.index].$1,
+                  icon: _types[type.index].$2,
+                  color: [
+                    context.scheme.primary,
+                    context.scheme.secondary,
+                    context.scheme.tertiary,
+                  ][type.index],
+                ),
+                for (final t in game.tasks.where((t) => t.type == type))
+                  _row(context, t),
+              ],
+          ]),
   );
 }
 
@@ -359,71 +653,128 @@ class _TaskFormState extends State<_TaskForm> {
     super.dispose();
   }
 
+  Widget _field(String label, Widget child) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 4,
+    children: [
+      Text(label, style: context.text.labelLarge),
+      child,
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final valid =
         title.text.trim().isNotEmpty &&
         (type != TaskType.daily || weekdays.isNotEmpty);
+    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(12));
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         16,
+        0,
         16,
-        16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
+        24 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 16,
         children: [
-          TextField(
-            controller: title,
-            autofocus: widget.task == null,
-            maxLength: 60,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'O que você vai fazer?',
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.task == null ? 'Nova tarefa' : 'Editar tarefa',
+                  style: context.text.headlineSmall,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Fechar painel',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close, size: 22),
+              ),
+            ],
+          ),
+          _field(
+            'O que você vai fazer?',
+            Semantics(
+              label: 'O que você vai fazer?',
+              child: TextField(
+                controller: title,
+                autofocus: widget.task == null,
+                maxLength: 60,
+                style: context.text.bodyLarge,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText: 'Ex.: Ler 10 páginas',
+                  counterText: '',
+                  filled: true,
+                  fillColor: context.colors.field,
+                  border: border,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
             ),
-            onChanged: (_) => setState(() {}),
           ),
           if (widget.task == null)
-            SegmentedButton(
-              segments: [
+            _field(
+              'Tipo',
+              Choices(tray: true, [
                 for (final t in TaskType.values)
-                  ButtonSegment(value: t, label: Text(typeNames[t.index])),
-              ],
-              selected: {type},
-              onSelectionChanged: (s) => setState(() => type = s.first),
+                  Choice(
+                    _types[t.index].$1,
+                    flat: true,
+                    selected: type == t,
+                    onTap: () => setState(() => type = t),
+                  ),
+              ]),
             ),
-          SegmentedButton(
-            segments: [
+          _field(
+            'Dificuldade',
+            Choices([
               for (final d in Difficulty.values)
-                ButtonSegment(value: d, label: Text(difficultyNames[d.index])),
-            ],
-            selected: {difficulty},
-            onSelectionChanged: (s) => setState(() => difficulty = s.first),
+                Choice(
+                  difficultyNames[d.index],
+                  icon: difficultyIcons[d.index],
+                  selected: difficulty == d,
+                  onTap: () => setState(() => difficulty = d),
+                ),
+            ]),
           ),
           if (type == TaskType.daily)
-            Wrap(
-              spacing: 6,
-              children: [
-                for (var d = 1; d <= 7; d++)
-                  FilterChip(
-                    label: Text(weekdayNames[d - 1]),
+            _field(
+              'Dias da semana',
+              Choices([
+                for (final d in const [7, 1, 2, 3, 4, 5, 6])
+                  Choice(
+                    _weekdays[d - 1].$1[0],
+                    semanticLabel: _weekdays[d - 1].$2,
+                    color: context.scheme.secondaryContainer,
+                    accent: context.scheme.secondary,
                     selected: weekdays.contains(d),
-                    onSelected: (on) => setState(
-                      () => on ? weekdays.add(d) : weekdays.remove(d),
+                    onTap: () => setState(
+                      () => weekdays.contains(d)
+                          ? weekdays.remove(d)
+                          : weekdays.add(d),
                     ),
                   ),
-              ],
+              ]),
             ),
           if (type == TaskType.habit)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('É um hábito ruim'),
-              subtitle: const Text('Cada vez que ceder, você perde vida'),
-              value: negative,
-              onChanged: (v) => setState(() => negative = v),
+            Panel(
+              padding: EdgeInsets.zero,
+              color: negative
+                  ? context.scheme.errorContainer
+                  : context.colors.raised,
+              border: negative ? context.scheme.error : null,
+              child: SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                activeTrackColor: context.scheme.error,
+                title: Text('É um hábito ruim', style: context.text.labelLarge),
+                subtitle: const Text('Cada vez que ceder, você perde vida.'),
+                value: negative,
+                onChanged: (v) => setState(() => negative = v),
+              ),
             ),
           FilledButton(
             onPressed: valid
@@ -445,150 +796,362 @@ class _TaskFormState extends State<_TaskForm> {
 
 // ---------- Personagem ----------
 
-class CharacterTab extends StatelessWidget {
+class CharacterTab extends StatefulWidget {
   const CharacterTab({super.key, required this.game, required this.act});
   final Game game;
   final Act act;
+  @override
+  State<CharacterTab> createState() => _CharacterTabState();
+}
 
-  Widget _item(Item i, {required bool worn}) => ListTile(
-    leading: Icon(slotIcons[i.slot.index]),
-    title: Text(i.name),
-    subtitle: Text(
-      i.plus >= 7
-          ? 'Poder ${i.power} · aprimoramento máximo'
-          : 'Poder ${i.power} · aprimorar: ${game.upgradeCost(i)} de ouro, '
-                '${(game.upgradeOdds(i) * 100).round()}%',
-    ),
-    trailing: Wrap(
-      children: [
-        IconButton(
-          tooltip: 'Aprimorar ${i.name}',
-          onPressed: i.plus < 7 && game.gold >= game.upgradeCost(i)
-              ? () => act(() => game.upgrade(i))
-              : null,
-          icon: const Icon(Icons.auto_awesome),
-        ),
-        if (!worn) ...[
-          IconButton(
-            tooltip: 'Equipar ${i.name}',
-            onPressed: () => act(() => game.equip(i)),
-            icon: const Icon(Icons.back_hand),
-          ),
-          IconButton(
-            tooltip: 'Vender ${i.name} por ${i.sellPrice} de ouro',
-            onPressed: () => act(() => game.sell(i)),
-            icon: const Icon(Icons.sell),
-          ),
-        ],
-      ],
-    ),
-  );
+class _CharacterTabState extends State<CharacterTab> {
+  int section = 0;
+  Game get game => widget.game;
+  Act get act => widget.act;
+
+  void _upgrade(Item i) =>
+      openPage(context, UpgradePage(game: game, item: i, act: act));
 
   @override
-  Widget build(BuildContext context) {
-    final voc = vocationInfo[game.vocation];
-    return ListView(
-      children: [
-        _Header(voc?.$1 ?? 'Sem vocação'),
-        if (voc != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(voc.$2),
-          )
-        else if (game.level < vocationLevel)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Você escolhe sua vocação no nível $vocationLevel. '
-              'Até lá, morrer não derruba itens.',
+  Widget build(BuildContext context) => _TabList([
+    _vocation(),
+    Choices(tray: true, [
+      for (final (i, name) in ['Atributos', 'Equipar', 'Onde caçar'].indexed)
+        Choice(
+          name,
+          flat: true,
+          color: context.colors.selectedTab,
+          accent: context.scheme.outlineVariant,
+          selected: section == i,
+          onTap: () => setState(() => section = i),
+        ),
+    ]),
+    ...switch (section) {
+      0 => _attributes(),
+      1 => _equipment(),
+      _ => _regions(),
+    },
+  ]);
+
+  Widget _vocation() {
+    final v = game.vocation;
+    if (v == null) {
+      final ready = canChooseVocation(game);
+      return Panel(
+        radius: 16,
+        color: ready ? context.scheme.primaryContainer : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Text(
+              ready ? 'Vocação desbloqueada' : 'Sem vocação',
+              style: context.text.titleMedium,
             ),
-          )
-        else
-          for (final e in vocationInfo.entries)
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: ListTile(
-                leading: CircleAvatar(backgroundColor: vocationColor(e.key)),
-                title: Text(e.value.$1),
-                subtitle: Text(e.value.$2),
-                onTap: () async {
-                  if (await confirm(
-                    context,
-                    'Seguir como ${e.value.$1}?',
-                    'Essa escolha é permanente.',
-                    'Escolher',
-                  )) {
-                    act(() => game.chooseVocation(e.key));
-                  }
-                },
+            Text(
+              ready
+                  ? 'Escolha o caminho do seu herói em Auren.'
+                  : 'Você escolhe sua vocação no nível $vocationLevel. '
+                        'Até lá, morrer não derruba itens.',
+            ),
+            if (ready)
+              FilledButton(
+                onPressed: () =>
+                    openPage(context, VocationPage(game: game, act: act)),
+                child: const Text('Escolher vocação'),
+              ),
+          ],
+        ),
+      );
+    }
+    final (name, info, icon, _) = vocationInfo[v]!;
+    return Panel(
+      radius: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Pill(
+                name,
+                icon: icon,
+                color: context.colors.vocation(v),
+                onColor: context.colors.onVocation,
+                style: context.text.titleSmall,
+              ),
+              Text(
+                'Vocação atual',
+                style: context.text.labelSmall!.copyWith(
+                  color: context.scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          Text(info),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _attributes() => [
+    _Header(
+      'Distribuir pontos',
+      trailing: Pill(
+        plural(game.freePoints, 'ponto livre', 'pontos livres'),
+        color: context.scheme.primaryContainer,
+        onColor: context.scheme.onPrimaryContainer,
+      ),
+    ),
+    for (final e in _attrs.entries)
+      Panel(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Text(e.value.$1, style: context.text.titleMedium),
+                      Text(
+                        '${game.points(e.key)}',
+                        style: context.text.titleSmall!.copyWith(
+                          color: context.scheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(e.value.$2),
+                ],
               ),
             ),
-        _Header('Atributos · ${game.freePoints} pontos livres'),
-        for (final e in attrInfo.entries)
-          ListTile(
-            title: Text('${e.value.$1}: ${game.points(e.key)}'),
-            subtitle: Text(e.value.$2),
-            trailing: IconButton.filledTonal(
+            IconButton.filled(
               tooltip: 'Aumentar ${e.value.$1}',
+              style: IconButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                backgroundColor: context.scheme.primaryContainer,
+                foregroundColor: context.scheme.onPrimaryContainer,
+              ),
               onPressed: game.freePoints > 0
                   ? () => act(() => game.spend(e.key))
                   : null,
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.add, size: 22),
+            ),
+          ],
+        ),
+      ),
+    FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: context.colors.muted,
+        foregroundColor: context.scheme.onSurface,
+        side: BorderSide(color: context.scheme.outlineVariant),
+      ),
+      onPressed: game.spent.isNotEmpty && game.gold >= game.respecCost
+          ? () => act(game.respec)
+          : null,
+      icon: const Icon(Icons.restart_alt, size: 18),
+      label: Text('Redistribuir (${game.respecCost} de ouro)'),
+    ),
+  ];
+
+  Widget _slot(Slot s) {
+    final i = game.equipped[s];
+    final (name, icon) = _slots[s.index];
+    final label = Text(
+      name,
+      style: context.text.labelSmall!.copyWith(
+        color: context.scheme.onSurfaceVariant,
+      ),
+    );
+    if (i == null) {
+      return Panel(
+        radius: 16,
+        color: context.colors.muted,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 4,
+          children: [
+            Icon(icon, size: 32, color: context.scheme.onSurfaceVariant),
+            label,
+            Text('Vazio', style: context.text.labelSmall),
+          ],
+        ),
+      );
+    }
+    final canUpgrade = i.plus < 7;
+    return Panel(
+      radius: 16,
+      onTap: canUpgrade ? () => _upgrade(i) : null,
+      child: Column(
+        spacing: 4,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: itemTile(context, i),
+          ),
+          label,
+          Text(
+            i.name,
+            textAlign: TextAlign.center,
+            style: context.text.titleSmall,
+          ),
+          Text('Poder ${i.power}'),
+          const Spacer(),
+          Text(
+            canUpgrade ? 'Aprimorar' : 'Nível máximo',
+            style: context.text.labelMedium!.copyWith(
+              color: context.scheme.tertiary,
             ),
           ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: game.spent.isNotEmpty && game.gold >= game.respecCost
-                ? () => act(game.respec)
-                : null,
-            child: Text('Redistribuir (${game.respecCost} de ouro)'),
-          ),
-        ),
-        const _Header('Equipado'),
-        for (final s in Slot.values)
-          if (game.equipped[s] case final i?)
-            _item(i, worn: true)
-          else
-            ListTile(
-              leading: Icon(slotIcons[s.index]),
-              title: Text('${slotNames[s.index]}: vazio'),
-            ),
-        _Header('Mochila (${game.bag.length})'),
-        if (game.bag.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Derrote monstros ou visite a loja.'),
-          ),
-        for (final i in game.bag) _item(i, worn: false),
-        const _Header('Onde caçar'),
-        RadioGroup<int>(
-          groupValue: game.region,
-          onChanged: (v) => act(() => game.travelToRegion(v!)),
-          child: Column(
-            children: [
-              for (var r = 0; r < regionNames.length; r++)
-                RadioListTile(
-                  value: r,
-                  enabled: game.level >= regionLevels[r],
-                  title: Text(regionNames[r]),
-                  subtitle: Text(
-                    game.level < regionLevels[r]
-                        ? 'Liberado no nível ${regionLevels[r]}'
-                        : const [
-                            'Seguro, recompensa baixa',
-                            'Mais recompensa, falhar dói 30% mais',
-                            'Melhor recompensa, falhar dói 70% mais',
-                          ][r],
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-      ],
+        ],
+      ),
     );
   }
+
+  Widget _bagItem(Item i) {
+    Widget button(String label, Color color, Color on, VoidCallback? tap) =>
+        FilledButton(
+          onPressed: tap,
+          style: FilledButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: on,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            textStyle: context.text.labelMedium,
+          ),
+          child: Text(label, textAlign: TextAlign.center),
+        );
+    return Panel(
+      child: Column(
+        spacing: 12,
+        children: [
+          Row(
+            spacing: 12,
+            children: [
+              itemTile(context, i, size: 40),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(i.name, style: context.text.titleMedium),
+                    Text(
+                      '${_slots[i.slot.index].$1} · Poder ${i.power}',
+                      style: context.text.labelSmall!.copyWith(
+                        color: context.scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Choices([
+            button(
+              'Aprimorar',
+              context.colors.goldSoft,
+              context.colors.onGoldSoft,
+              i.plus < 7 ? () => _upgrade(i) : null,
+            ),
+            button(
+              'Equipar',
+              context.scheme.primary,
+              context.scheme.onPrimary,
+              () => act(() => game.equip(i)),
+            ),
+            button(
+              'Vender por ${i.sellPrice}',
+              context.scheme.surfaceContainerHigh,
+              context.scheme.onSurface,
+              () => act(() => game.sell(i)),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _equipment() => [
+    _pair(_slot(Slot.arma), _slot(Slot.armadura)),
+    _pair(_slot(Slot.capacete), _slot(Slot.escudo)),
+    _Header('Mochila (${game.bag.length})'),
+    if (game.bag.isEmpty) const Text('Derrote monstros ou visite a loja.'),
+    for (final i in game.bag) _bagItem(i),
+  ];
+
+  List<Widget> _regions() => [
+    for (final (r, name) in regionNames.indexed)
+      () {
+        final here = game.region == r, locked = game.level < regionLevels[r];
+        return Semantics(
+          selected: here,
+          child: Panel(
+            radius: 16,
+            padding: const EdgeInsets.all(16),
+            color: here
+                ? context.scheme.secondaryContainer
+                : locked
+                ? context.colors.muted
+                : null,
+            border: here ? context.scheme.secondary : null,
+            borderWidth: here ? 2 : 1,
+            onTap: here || locked
+                ? null
+                : () => act(() => game.travelToRegion(r)),
+            child: Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        name,
+                        style: context.text.titleMedium!.copyWith(
+                          color: locked
+                              ? context.scheme.onSurfaceVariant
+                              : null,
+                        ),
+                      ),
+                      Text(
+                        locked
+                            ? 'Liberado no nível ${regionLevels[r]}'
+                            : const [
+                                'Seguro, recompensa baixa.',
+                                'Mais recompensa, falhar dói 30% mais.',
+                                'Melhor recompensa, falhar dói 70% mais.',
+                              ][r],
+                      ),
+                    ],
+                  ),
+                ),
+                if (locked)
+                  Icon(
+                    Icons.lock_outline,
+                    color: context.scheme.onSurfaceVariant,
+                  )
+                else
+                  Pill(
+                    here ? 'Ativa' : 'Caçar',
+                    icon: here ? Icons.check_circle : null,
+                    color: here
+                        ? context.scheme.secondary
+                        : context.scheme.primary,
+                    onColor: here
+                        ? context.scheme.onSecondary
+                        : context.scheme.onPrimary,
+                  ),
+              ],
+            ),
+          ),
+        );
+      }(),
+  ];
 }
 
 // ---------- Loja ----------
@@ -598,51 +1161,96 @@ class ShopTab extends StatelessWidget {
   final Game game;
   final Act act;
 
-  Widget _offer(
-    IconData icon,
+  Widget _buy(int price, VoidCallback buy, {bool sold = false}) => FilledButton(
+    onPressed: !sold && game.gold >= price ? () => act(buy) : null,
+    child: Text(
+      sold
+          ? 'Ativa'
+          : game.gold >= price
+          ? 'Comprar'
+          : 'Faltam ${price - game.gold}',
+    ),
+  );
+
+  Widget _price(BuildContext context, int price) => Text(
+    '$price de ouro',
+    style: context.text.titleSmall!.copyWith(color: context.scheme.tertiary),
+  );
+
+  Widget _provision(
+    BuildContext context,
+    String art,
     String name,
     String info,
     int price,
     VoidCallback buy, {
     bool sold = false,
-  }) => ListTile(
-    leading: Icon(icon),
-    title: Text(name),
-    subtitle: Text(info),
-    trailing: FilledButton.tonal(
-      onPressed: !sold && game.gold >= price ? () => act(buy) : null,
-      child: Text(sold ? 'Ativa' : '$price'),
+  }) => Panel(
+    radius: 16,
+    child: Row(
+      spacing: 12,
+      children: [
+        artTile(context, art),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(name, style: context.text.titleMedium),
+              Text(info),
+              _price(context, price),
+            ],
+          ),
+        ),
+        _buy(price, buy, sold: sold),
+      ],
+    ),
+  );
+
+  Widget _gear(BuildContext context, Slot s) => Panel(
+    radius: 16,
+    child: Column(
+      spacing: 4,
+      children: [
+        artTile(context, '${s.name}_1'),
+        Text(
+          itemNames[s]!.first,
+          textAlign: TextAlign.center,
+          style: context.text.titleSmall,
+        ),
+        _price(context, shopItemPrice),
+        const Spacer(),
+        SizedBox(
+          width: double.infinity,
+          child: _buy(shopItemPrice, () => game.buyItem(s)),
+        ),
+      ],
     ),
   );
 
   @override
-  Widget build(BuildContext context) => ListView(
-    children: [
-      const _Header('Provisões'),
-      _offer(
-        Icons.local_drink,
-        'Poção de vida',
-        'Recupera ${(potionHeal * 100).round()}% da vida',
-        potionPrice,
-        game.buyPotion,
-      ),
-      _offer(
-        Icons.brightness_7,
-        'Bênção do Viajante',
-        'Na próxima morte: metade da perda de XP e nenhum item perdido',
-        blessingPrice(game.level),
-        game.buyBlessing,
-        sold: game.blessed,
-      ),
-      const _Header('Equipamento básico'),
-      for (final s in Slot.values)
-        _offer(
-          slotIcons[s.index],
-          itemNames[s]!.first,
-          slotNames[s.index],
-          shopItemPrice,
-          () => game.buyItem(s),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) => _TabList([
+    Text('Provisões', style: context.text.headlineSmall),
+    _provision(
+      context,
+      'pocao',
+      'Poção de vida',
+      'Recupera ${(potionHeal * 100).round()}% da vida',
+      potionPrice,
+      game.buyPotion,
+    ),
+    _provision(
+      context,
+      'bencao',
+      'Bênção do Viajante',
+      'Na próxima morte: metade da perda de XP e nenhum item perdido',
+      blessingPrice(game.level),
+      game.buyBlessing,
+      sold: game.blessed,
+    ),
+    const SizedBox(height: 4),
+    Text('Equipamento básico', style: context.text.headlineSmall),
+    _pair(_gear(context, Slot.arma), _gear(context, Slot.armadura)),
+    _pair(_gear(context, Slot.capacete), _gear(context, Slot.escudo)),
+  ]);
 }

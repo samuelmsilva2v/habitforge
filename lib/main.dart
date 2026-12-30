@@ -4,10 +4,11 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import 'balance.dart';
 import 'game.dart';
+import 'pages.dart';
 import 'store.dart';
 import 'tabs.dart';
+import 'ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,13 +51,8 @@ class HabitforgeApp extends StatelessWidget {
     locale: const Locale('pt', 'BR'),
     supportedLocales: const [Locale('pt', 'BR')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF3F7D4E),
-        surface: const Color(0xFFF6EFDC),
-      ),
-      cardTheme: const CardThemeData(color: Color(0xFFFFFAEC)),
-    ),
+    theme: lightTheme,
+    darkTheme: darkTheme,
     home: home,
   );
 }
@@ -111,7 +107,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         : await showDialog<Set<Task>>(
             context: context,
             barrierDismissible: false,
-            builder: (_) => _YesterdayDialog(open),
+            builder: (_) => YesterdayDialog(open),
           );
     _closing = false;
     if (!mounted || done == null) return;
@@ -158,6 +154,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(game.log.last),
+        persist: false,
         action: SnackBarAction(
           label: 'Desfazer',
           onPressed: () => act(() => game = Game.fromJson(jsonDecode(before))),
@@ -168,74 +165,92 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   void _showDeath() => showDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Você morreu'),
-      content: Text(
-        game.corpse == null
-            ? 'Você acorda no vilarejo, mais fraco, mas de pé.'
-            : 'Seus pertences ficaram onde você caiu. Cumpra todas as '
-                  'diárias do próximo dia ativo para recuperá-los.',
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Levantar'),
-        ),
-      ],
-    ),
+    useSafeArea: false,
+    builder: (_) => DeathDialog(game),
   );
 
-  Future<void> _travel() async {
-    if (game.travelTo != null && game.travelTo! >= game.day) {
-      final cancel = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Modo viagem'),
-          content: Text(
-            'Diárias pausadas de ${shortDate(game.travelFrom!)} '
-            'a ${shortDate(game.travelTo!)}.',
+  Widget _destination(int i, IconData icon, IconData active, String label) {
+    final on = tab == i;
+    final color = on
+        ? context.scheme.onPrimaryContainer
+        : context.scheme.onSurfaceVariant;
+    return Expanded(
+      child: Semantics(
+        selected: on,
+        button: true,
+        child: Material(
+          color: on ? context.scheme.primaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => setState(() => tab = i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Badge(
+                    isLabelVisible:
+                        i == 2 &&
+                        (game.freePoints > 0 || canChooseVocation(game)),
+                    backgroundColor: context.colors.hp,
+                    child: Icon(on ? active : icon, size: 22, color: color),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.labelSmall!.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Encerrar viagem'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Manter'),
-            ),
-          ],
         ),
-      );
-      if (cancel == true && mounted) act(game.cancelTravel);
-      return;
-    }
-    final today = dateOf(game.day);
-    final range = await showDateRangePicker(
-      context: context,
-      helpText: 'Quando você viaja?',
-      firstDate: DateTime(today.year, today.month, today.day),
-      lastDate: DateTime(today.year + 1, today.month, today.day),
+      ),
     );
-    if (range == null || !mounted) return;
-    int noon(DateTime d) => dayOf(DateTime(d.year, d.month, d.day, 12));
-    act(() => game.setTravel(noon(range.start), noon(range.end)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final v = game.vocation;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Nível ${game.level}'),
+        title: Row(
+          spacing: 8,
+          children: [
+            Disc(
+              vocationInfo[v]?.$3 ?? Icons.shield_outlined,
+              size: 32,
+              color: v == null
+                  ? context.scheme.primary
+                  : context.colors.vocation(v),
+              onColor: v == null
+                  ? context.scheme.onPrimary
+                  : context.colors.onVocation,
+            ),
+            Text('Nível ${game.level}'),
+          ],
+        ),
+        actionsPadding: const EdgeInsets.only(right: 16),
         actions: [
-          Center(child: Text('${game.gold} de ouro')),
-          IconButton(
+          GoldPill(game.gold),
+          const SizedBox(width: 8),
+          IconButton.outlined(
             tooltip: 'Modo viagem',
-            onPressed: _travel,
+            onPressed: () =>
+                openPage(context, TravelPage(game: game, act: act)),
+            style: IconButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              backgroundColor: context.colors.card,
+              side: BorderSide(color: context.scheme.outlineVariant),
+            ),
             icon: Icon(
               game.travelling(game.day)
                   ? Icons.luggage
                   : Icons.luggage_outlined,
+              size: 22,
             ),
           ),
         ],
@@ -248,71 +263,37 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           _ => ShopTab(game: game, act: act),
         },
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.shield), label: 'Herói'),
-          const NavigationDestination(
-            icon: Icon(Icons.checklist),
-            label: 'Tarefas',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible:
-                  game.freePoints > 0 ||
-                  (game.vocation == null && game.level >= vocationLevel),
-              child: const Icon(Icons.person),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.scheme.surfaceContainerLow,
+          border: Border(top: BorderSide(color: context.scheme.outlineVariant)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              spacing: 4,
+              children: [
+                _destination(0, Icons.shield_outlined, Icons.shield, 'Herói'),
+                _destination(1, Icons.checklist, Icons.checklist, 'Tarefas'),
+                _destination(
+                  2,
+                  Icons.person_outline,
+                  Icons.person,
+                  'Personagem',
+                ),
+                _destination(
+                  3,
+                  Icons.storefront_outlined,
+                  Icons.storefront,
+                  'Loja',
+                ),
+              ],
             ),
-            label: 'Personagem',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.storefront),
-            label: 'Loja',
-          ),
-        ],
+        ),
       ),
     );
   }
-}
-
-class _YesterdayDialog extends StatefulWidget {
-  const _YesterdayDialog(this.tasks);
-  final List<Task> tasks;
-  @override
-  State<_YesterdayDialog> createState() => _YesterdayDialogState();
-}
-
-class _YesterdayDialogState extends State<_YesterdayDialog> {
-  final done = <Task>{};
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    child: AlertDialog(
-      title: const Text('Você fez isto ontem?'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('O que ficar desmarcado vai causar dano.'),
-            for (final t in widget.tasks)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(t.title),
-                value: done.contains(t),
-                onChanged: (v) =>
-                    setState(() => v! ? done.add(t) : done.remove(t)),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context, done),
-          child: const Text('Começar o dia'),
-        ),
-      ],
-    ),
-  );
 }

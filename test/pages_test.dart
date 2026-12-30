@@ -1,0 +1,125 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:habitforge/game.dart';
+import 'package:habitforge/main.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Sorteios sempre em [value]: 0 = todo aprimoramento dá certo, 0,99 = falha.
+class _Fixed implements Random {
+  _Fixed(this.value);
+  final double value;
+  @override
+  double nextDouble() => value;
+  @override
+  int nextInt(int max) => 0;
+  @override
+  bool nextBool() => false;
+}
+
+void main() {
+  final now = DateTime(2026, 12, 28, 12);
+
+  Future<Future<void> Function(String)> open(
+    WidgetTester tester,
+    Game game,
+  ) async {
+    // Celular estreito com letra grande: qualquer estouro falha o teste.
+    tester.view
+      ..physicalSize = const Size(360, 740)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(
+      HabitforgeApp(
+        home: Home(game: game, save: (_) async {}, now: () => now),
+      ),
+    );
+    return (String label) async {
+      final target = find.text(label).last;
+      await tester.ensureVisible(target);
+      await tester.pump();
+      await tester.tap(target);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(tester.takeException(), isNull, reason: label);
+    };
+  }
+
+  Game veteran(double luck) => Game(dayOf(now), random: _Fixed(luck))
+    ..xp = Game.xpForLevel(7)
+    ..gold = 5000;
+
+  testWidgets('vocação, viagem e todas as seções', (tester) async {
+    final g = veteran(0);
+    final tap = await open(tester, g);
+    await tap('Personagem');
+    await tap('Escolher vocação');
+    await tap('Druida');
+    await tap('Confirmar Druida');
+    expect(g.vocation, Vocation.druida);
+    await tap('Equipar');
+    await tap('Onde caçar');
+    await tap('Caçar');
+    expect(g.region, 1);
+    await tap('Loja');
+
+    await tester.tap(find.byTooltip('Modo viagem'));
+    await tester.pumpAndSettle();
+    await tap('Ativar modo viagem');
+    expect(g.travelling(g.day), isTrue);
+    await tap('Herói');
+    await tester.tap(find.byTooltip('Modo viagem'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tap('Encerrar viagem');
+    await tap('Encerrar');
+    expect(g.travelling(g.day), isFalse);
+  });
+
+  testWidgets('aprimorar mostra o resultado certo', (tester) async {
+    for (final (luck, plus, message) in [
+      (0.0, 5, 'Aprimoramento bem-sucedido'),
+      (0.99, 3, 'O aprimoramento falhou'),
+    ]) {
+      final g = veteran(luck)..bag = [Item(1, Slot.arma, 2, 4)];
+      final tap = await open(tester, g);
+      await tap('Personagem');
+      await tap('Equipar');
+      await tap('Aprimorar');
+      expect(find.text('Se falhar, o item perde um nível.'), findsOneWidget);
+      await tap('Aprimorar por ${g.upgradeCost(g.bag.single)} de ouro');
+      expect(find.text(message), findsOneWidget);
+      expect(g.bag.single.plus, plus);
+      await tap('Voltar para o personagem');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('morrer mostra perdas e pertences caídos', (tester) async {
+    final g = veteran(0.99)
+      ..vocation = Vocation.sentinela
+      ..bag = [Item(1, Slot.armadura, 1, 1)]
+      ..hp = 1;
+    g.addTask('Roer unha', TaskType.habit, negative: true);
+    final tap = await open(tester, g);
+    final cedi = find.byTooltip('Cedi: Roer unha');
+    await tester.ensureVisible(cedi);
+    await tester.pump();
+    await tester.tap(cedi);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Você morreu'), findsOneWidget);
+    expect(find.text('-108 XP'), findsOneWidget);
+    expect(find.text('7 → 6'), findsOneWidget);
+    expect(find.text('Gibão de Viajante +1'), findsOneWidget);
+    await tap('Levantar');
+    await tester.drag(find.byType(ListView), const Offset(0, 900));
+    await tester.pump();
+    expect(find.textContaining('Pertences caídos'), findsOneWidget);
+  });
+}
