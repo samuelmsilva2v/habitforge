@@ -1,7 +1,9 @@
+import 'package:flame/game.dart' show GameWidget;
 import 'package:material_ui/material_ui.dart';
 
 import 'balance.dart';
 import 'game.dart';
+import 'scene.dart';
 import 'ui.dart';
 
 // ---------- Virada do dia ----------
@@ -138,7 +140,7 @@ class DeathDialog extends StatelessWidget {
                         ),
                         Text('Você morreu', style: context.text.headlineLarge),
                         Text(
-                          'O peso das falhas derrubou seu herói em Auren, '
+                          'O peso das falhas derrubou seu herói, '
                           'mas a jornada continua.',
                           textAlign: TextAlign.center,
                           style: context.text.bodyMedium!.copyWith(
@@ -208,6 +210,149 @@ class DeathDialog extends StatelessWidget {
       ),
     );
   }
+}
+
+// ---------- Missão ----------
+
+class HuntPage extends StatefulWidget {
+  const HuntPage({
+    super.key,
+    required this.game,
+    required this.act,
+    this.blow = 0,
+  });
+  final Game game;
+  final Act act;
+
+  /// Dano das tarefas desde a última visita, mostrado como um golpe só.
+  final int blow;
+  @override
+  State<HuntPage> createState() => _HuntPageState();
+}
+
+class _HuntPageState extends State<HuntPage> {
+  BattleScene? scene;
+  int picked = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.game.hunting) _open(widget.blow);
+  }
+
+  void _open(int blow) {
+    final g = widget.game;
+    final s = scene = BattleScene(
+      Game.fromJson(g.toJson())..monsterHpLeft += blow,
+    );
+    s.loaded.then((_) {
+      if (mounted) s.sync(g);
+    });
+  }
+
+  void _start() {
+    widget.act(() => widget.game.startHunt(picked));
+    if (widget.game.hunting) setState(() => _open(0));
+  }
+
+  Future<void> _end() async {
+    final g = widget.game;
+    if (g.fighting &&
+        !await confirm(
+          context,
+          'Abandonar missão?',
+          'O dano já causado será perdido.',
+          'Abandonar',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    Navigator.pop(context);
+    widget.act(g.endHunt);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.game.hunting && scene != null
+      ? _battle(widget.game, scene!)
+      : _choose(widget.game);
+
+  Widget _choose(Game g) => ActionPage(
+    title: 'Missão',
+    action: 'Aceitar missão',
+    onAction: _start,
+    children: [
+      Text(
+        'Durante a missão, suas diárias e hábitos bons ferem o monstro. '
+        'Derrote-o para ganhar mais XP, ouro e talvez um item.',
+        style: context.text.bodyLarge,
+      ),
+      Text(regionNames[g.region], style: context.text.titleMedium),
+      for (final (m, name) in regionMonsters[g.region].indexed)
+        Semantics(
+          selected: picked == m,
+          child: Panel(
+            radius: 16,
+            color: picked == m ? context.scheme.secondaryContainer : null,
+            border: picked == m ? context.scheme.secondary : null,
+            borderWidth: picked == m ? 2 : 1,
+            onTap: () => setState(() => picked = m),
+            child: Row(
+              spacing: 12,
+              children: [
+                Portrait.enemy(g.region, m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: context.text.titleMedium),
+                      Text('${g.monsterMaxHp} de vida'),
+                    ],
+                  ),
+                ),
+                if (picked == m)
+                  Icon(Icons.check_circle, color: context.scheme.secondary),
+              ],
+            ),
+          ),
+        ),
+      const Text('Para mudar de cenário, abra Personagem > Cenários.'),
+    ],
+  );
+
+  Widget _battle(Game g, BattleScene s) => ActionPage(
+    title: 'Missão',
+    action: g.fighting ? 'Abandonar missão' : 'Concluir missão',
+    onAction: _end,
+    children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(height: 220, child: GameWidget(game: s)),
+      ),
+      StatBar(
+        Icons.pest_control,
+        g.monsterName,
+        g.monsterHpLeft,
+        g.monsterMaxHp,
+        context.colors.monster,
+        context.colors.monsterSoft,
+        big: true,
+      ),
+      if (g.fighting)
+        Text(
+          widget.blow > 0
+              ? 'Suas tarefas causaram ${widget.blow} de dano desde a última '
+                    'visita.'
+              : 'Cumpra diárias e hábitos bons para ferir o monstro.',
+        )
+      else
+        Notice(
+          Icons.emoji_events,
+          'Vitória! A recompensa já está com você.',
+          context.scheme.secondaryContainer,
+          context.scheme.onSecondaryContainer,
+        ),
+    ],
+  );
 }
 
 // ---------- Vocação ----------
@@ -289,7 +434,7 @@ class _VocationPageState extends State<VocationPage> {
             widget.act(() => widget.game.chooseVocation(picked!));
           },
     children: [
-      const Text('Compare os estilos de jogo em Auren antes de confirmar.'),
+      const Text('Compare os estilos de jogo antes de confirmar.'),
       for (final v in Vocation.values) _option(v),
       Notice(
         Icons.warning_amber,

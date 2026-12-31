@@ -8,9 +8,9 @@
 | Armas | [Idylwild's Arsenal](https://opengameart.org/content/idylwilds-arsenal) | Idylwild | CC0 |
 | Armaduras, capacetes, escudos e bênção | [Idylwild's Armory](https://opengameart.org/content/idylwilds-armory) | Idylwild | CC0 |
 | Poção | [CC0 Potion Icons](https://opengameart.org/content/cc0-potion-icons) | 7Soul1 | CC0 |
-| Campos de Auren | [Country Side](https://opengameart.org/content/country-side-platform-tiles) | ansimuz | CC0 |
-| Bosque Velho | [SunnyLand Forest](https://ansimuz.itch.io/sunnyland-forest) | ansimuz | CC0 |
-| Ruínas Submersas | [Underwater Fantasy](https://ansimuz.itch.io/underwater-fantasy-pixel-art-environment) | ansimuz | CC0 |
+| Campos | [Country Side](https://opengameart.org/content/country-side-platform-tiles) | ansimuz | CC0 |
+| Bosque | [SunnyLand Forest](https://ansimuz.itch.io/sunnyland-forest) | ansimuz | CC0 |
+| Ruínas | [Underwater Fantasy](https://ansimuz.itch.io/underwater-fantasy-pixel-art-environment) | ansimuz | CC0 |
 | Títulos | [Fredoka](https://github.com/google/fonts/tree/main/ofl/fredoka) | The Fredoka Project Authors | OFL 1.1 |
 | Textos | [Instrument Sans](https://github.com/google/fonts/tree/main/ofl/instrumentsans) | The Instrument Sans Project Authors | OFL 1.1 |
 

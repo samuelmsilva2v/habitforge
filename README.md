@@ -1,16 +1,16 @@
 # Habitforge
 
 App Android de hábitos com progressão de RPG: tarefas reais dão XP, ouro e equipamento, e falhar custa caro.
-A mecânica é inspirada no Habitica; o mundo de Auren e os textos são originais.
+A mecânica é inspirada no Habitica.
 
 Funciona sem internet, sem login e sem servidor. O progresso fica salvo só no aparelho.
 
-![Quatro telas do app: Herói no tema claro, Personagem com os equipamentos, Loja e Herói no tema escuro](docs/telas.png)
+![Quatro telas do app: Herói no tema claro, Missão com a batalha, Personagem com os equipamentos e Herói no tema escuro](docs/telas.png)
 
 ## Como funciona
 
 - **Tarefas:** diárias (falhar tira vida), hábitos bons ou ruins e afazeres, em três dificuldades. Repetir o mesmo hábito no dia rende cada vez menos.
-- **Combate:** diárias e hábitos bons atacam o monstro da vez; afazeres só atacam com a Sentinela. São três regiões, liberadas nos níveis 1, 5 e 10.
+- **Missão (opcional):** você escolhe um monstro e aceita a missão em uma tela própria. Só então diárias e hábitos bons o ferem; afazeres, só com a Sentinela. Sem missão, as tarefas rendem apenas XP e ouro. São três cenários, liberados nos níveis 1, 5 e 10; durante a missão, falhar dói mais nas duas últimas.
 - **Personagem:** três pontos por nível em Força, Vigor, Disciplina e Sorte. No nível 5 vem a vocação permanente: Cavaleiro, Sentinela, Druida ou Feiticeiro.
 - **Equipamento:** quatro espaços, com aprimoramento até +7. A partir do +4 pode falhar, e o item perde um nível.
 - **Morte:** custa XP e, a partir do nível 5, os pertences da mochila e às vezes um item equipado. Eles só voltam se você cumprir todas as diárias do próximo dia ativo.
@@ -45,7 +45,7 @@ O APK é assinado com a chave de teste da máquina que o gerou. Para atualizar s
 - `lib/store.dart`: gravação em SQLite
 - `lib/main.dart`: início, navegação e virada do dia
 - `lib/tabs.dart`: as quatro abas (Herói, Tarefas, Personagem e Loja)
-- `lib/pages.dart`: vocação, aprimoramento, viagem, morte e confirmação de ontem
+- `lib/pages.dart`: missão, vocação, aprimoramento, viagem, morte e confirmação de ontem
 - `lib/ui.dart`: cores, temas e componentes comuns
 - `lib/scene.dart`: cena de combate (Flame)
 

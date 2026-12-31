@@ -1,4 +1,3 @@
-import 'package:flame/game.dart' show GameWidget;
 import 'package:material_ui/material_ui.dart';
 
 import 'balance.dart';
@@ -104,56 +103,7 @@ class HeroTab extends StatefulWidget {
 }
 
 class _HeroTabState extends State<HeroTab> {
-  late final scene = BattleScene(widget.game);
   bool fullLog = false;
-
-  @override
-  void didUpdateWidget(HeroTab old) {
-    super.didUpdateWidget(old);
-    scene.sync(widget.game);
-  }
-
-  Widget _stat(
-    IconData icon,
-    String label,
-    int value,
-    int max,
-    Color color,
-    Color track, {
-    bool big = false,
-  }) => Panel(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    child: Column(
-      spacing: 4,
-      children: [
-        Row(
-          spacing: 4,
-          children: [
-            Icon(icon, size: 16, color: color),
-            Expanded(
-              child: Text(
-                label,
-                style: big ? context.text.titleMedium : context.text.labelSmall,
-              ),
-            ),
-            Text(
-              '$value/$max',
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
-          ],
-        ),
-        ExcludeSemantics(
-          child: LinearProgressIndicator(
-            value: value / max,
-            minHeight: big ? 10 : 8,
-            borderRadius: BorderRadius.circular(99),
-            color: color,
-            backgroundColor: track,
-          ),
-        ),
-      ],
-    ),
-  );
 
   Widget _check(Task t) {
     final done = t.doneDay == widget.game.day;
@@ -311,48 +261,40 @@ class _HeroTabState extends State<HeroTab> {
               ],
             ),
           ),
-        Container(
-          height: 190,
-          foregroundDecoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: context.scheme.outlineVariant),
-            ),
-          ),
-          child: GameWidget(game: scene),
-        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
             children: [
-              if (g.tasks.isNotEmpty)
-                _stat(
-                  Icons.pest_control,
-                  g.monsterName,
-                  g.monsterHpLeft,
-                  g.monsterMaxHp,
-                  context.colors.monster,
-                  context.colors.monsterSoft,
-                  big: true,
-                ),
-              _pair(
-                _stat(
-                  Icons.favorite,
-                  'Vida',
-                  g.hp,
-                  g.maxHp,
-                  context.colors.hp,
-                  context.colors.hpSoft,
-                ),
-                _stat(
-                  Icons.star,
-                  'XP',
-                  g.xp - floor,
-                  Game.xpForLevel(g.level + 1) - floor,
-                  context.colors.xp,
-                  context.colors.xpSoft,
-                ),
+              Row(
+                spacing: 12,
+                children: [
+                  Portrait.hero(g.vocation),
+                  Expanded(
+                    child: Column(
+                      spacing: 8,
+                      children: [
+                        StatBar(
+                          Icons.favorite,
+                          'Vida',
+                          g.hp,
+                          g.maxHp,
+                          context.colors.hp,
+                          context.colors.hpSoft,
+                        ),
+                        StatBar(
+                          Icons.star,
+                          'XP',
+                          g.xp - floor,
+                          Game.xpForLevel(g.level + 1) - floor,
+                          context.colors.xp,
+                          context.colors.xpSoft,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               if (g.tasks.isEmpty)
                 _welcome()
@@ -385,6 +327,7 @@ class _HeroTabState extends State<HeroTab> {
                     ),
                   ],
                 ),
+              if (g.tasks.isNotEmpty) _hunt(g),
               if (g.travelling(g.day))
                 Notice(
                   Icons.luggage,
@@ -419,6 +362,45 @@ class _HeroTabState extends State<HeroTab> {
     );
   }
 
+  Widget _hunt(Game g) => Semantics(
+    button: true,
+    child: Panel(
+      onTap: () {
+        final blow = g.unseenDamage;
+        var ok = false; // o dia pode ter virado
+        widget.act(() {
+          g.unseenDamage = 0;
+          ok = true;
+        });
+        if (ok) {
+          openPage(context, HuntPage(game: g, act: widget.act, blow: blow));
+        }
+      },
+      child: Row(
+        spacing: 12,
+        children: [
+          Icon(Icons.pest_control, size: 22, color: context.colors.monster),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Missão', style: context.text.titleMedium),
+                Text(
+                  !g.hunting
+                      ? 'Opcional: escolha um monstro'
+                      : g.fighting
+                      ? '${g.monsterName} · ${g.monsterHpLeft}/${g.monsterMaxHp}'
+                      : '${g.monsterName} derrotado!',
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
+    ),
+  );
+
   Widget _welcome() => Padding(
     padding: const EdgeInsets.only(top: 16),
     child: Panel(
@@ -434,7 +416,7 @@ class _HeroTabState extends State<HeroTab> {
             style: context.text.headlineSmall,
           ),
           const Text(
-            'Crie sua primeira tarefa. Cumpri-la é o que faz seu herói atacar.',
+            'Crie sua primeira tarefa. Cumpri-la rende XP e ouro.',
             textAlign: TextAlign.center,
           ),
           SizedBox(
@@ -816,7 +798,7 @@ class _CharacterTabState extends State<CharacterTab> {
   Widget build(BuildContext context) => _TabList([
     _vocation(),
     Choices(tray: true, [
-      for (final (i, name) in ['Atributos', 'Equipar', 'Onde caçar'].indexed)
+      for (final (i, name) in ['Atributos', 'Equipar', 'Cenários'].indexed)
         Choice(
           name,
           flat: true,
@@ -850,7 +832,7 @@ class _CharacterTabState extends State<CharacterTab> {
             ),
             Text(
               ready
-                  ? 'Escolha o caminho do seu herói em Auren.'
+                  ? 'Escolha o caminho do seu herói.'
                   : 'Você escolhe sua vocação no nível $vocationLevel. '
                         'Até lá, morrer não derruba itens.',
             ),
@@ -1101,7 +1083,18 @@ class _CharacterTabState extends State<CharacterTab> {
             borderWidth: here ? 2 : 1,
             onTap: here || locked
                 ? null
-                : () => act(() => game.travelToRegion(r)),
+                : () async {
+                    if (game.fighting &&
+                        !await confirm(
+                          context,
+                          'Mudar de cenário?',
+                          'A missão atual será abandonada.',
+                          'Mudar',
+                        )) {
+                      return;
+                    }
+                    act(() => game.travelToRegion(r));
+                  },
             child: Row(
               spacing: 12,
               children: [
@@ -1123,8 +1116,8 @@ class _CharacterTabState extends State<CharacterTab> {
                             ? 'Liberado no nível ${regionLevels[r]}'
                             : const [
                                 'Seguro, recompensa baixa.',
-                                'Mais recompensa, falhar dói 30% mais.',
-                                'Melhor recompensa, falhar dói 70% mais.',
+                                'Mais recompensa. Na missão, falhar dói 30% mais.',
+                                'Melhor recompensa. Na missão, falhar dói 70% mais.',
                               ][r],
                       ),
                     ],
@@ -1137,7 +1130,7 @@ class _CharacterTabState extends State<CharacterTab> {
                   )
                 else
                   Pill(
-                    here ? 'Ativa' : 'Caçar',
+                    here ? 'Ativa' : 'Escolher',
                     icon: here ? Icons.check_circle : null,
                     color: here
                         ? context.scheme.secondary
@@ -1242,7 +1235,7 @@ class ShopTab extends StatelessWidget {
     _provision(
       context,
       'bencao',
-      'Bênção do Viajante',
+      'Bênção',
       'Na próxima morte: metade da perda de XP e nenhum item perdido',
       blessingPrice(game.level),
       game.buyBlessing,

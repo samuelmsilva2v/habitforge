@@ -248,7 +248,7 @@ const vocationInfo = {
   ),
   Vocation.sentinela: (
     'Sentinela',
-    'Arqueiro: mais ouro e itens, e afazeres também atacam. Sem proteção.',
+    'Arqueiro: mais ouro e itens, e afazeres também ferem monstros. Sem proteção.',
     Icons.forest,
     'Fortuna',
   ),
@@ -332,6 +332,60 @@ class Panel extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
+/// Cartão com nome, valor e barra.
+class StatBar extends StatelessWidget {
+  const StatBar(
+    this.icon,
+    this.label,
+    this.value,
+    this.max,
+    this.color,
+    this.track, {
+    super.key,
+    this.big = false,
+  });
+  final IconData icon;
+  final String label;
+  final int value, max;
+  final Color color, track;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    child: Column(
+      spacing: 4,
+      children: [
+        Row(
+          spacing: 4,
+          children: [
+            Icon(icon, size: 16, color: color),
+            Expanded(
+              child: Text(
+                label,
+                style: big ? context.text.titleMedium : context.text.labelSmall,
+              ),
+            ),
+            Text(
+              '$value/$max',
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ],
+        ),
+        ExcludeSemantics(
+          child: LinearProgressIndicator(
+            value: value / max,
+            minHeight: big ? 10 : 8,
+            borderRadius: BorderRadius.circular(99),
+            color: color,
+            backgroundColor: track,
+          ),
+        ),
+      ],
     ),
   );
 }

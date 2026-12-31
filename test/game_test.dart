@@ -47,6 +47,7 @@ void main() {
         TaskType.daily,
         difficulty: Difficulty.hard,
       );
+      g.startHunt(0);
       g.monsterHpLeft = 1;
       g.xp = 20;
       g.toggle(t);
@@ -55,8 +56,56 @@ void main() {
       g.toggle(t);
       expect([g.xp, g.gold, g.level, g.bag.length], [20, 0, 1, 0]);
       expect(t.doneDay, isNull);
+      expect([g.fighting, g.monsterHpLeft, g.unseenDamage], [true, 1, 0]);
     },
   );
+
+  test('sem missão a tarefa rende, mas não fere nem dá vitória', () {
+    g.toggle(g.addTask('A', TaskType.daily));
+    expect([g.xp, g.gold], [12, 3]);
+    expect([g.hunting, g.monsterHpLeft], [false, g.monsterMaxHp]);
+  });
+
+  test('só desmarcar o golpe final desfaz a vitória', () {
+    final a = g.addTask('A', TaskType.daily);
+    final b = g.addTask('B', TaskType.daily);
+    g.startHunt(1);
+    g.toggle(a);
+    g.monsterHpLeft = 5;
+    g.toggle(b);
+    expect([g.hunting, g.fighting], [true, false]);
+    g.toggle(a);
+    expect(g.monsterHpLeft, 0);
+    g.toggle(b);
+    expect([g.monsterHpLeft, g.xp, g.gold], [5, 0, 0]);
+    g.endHunt();
+    expect(g.hunting, isFalse);
+  });
+
+  test('região só pesa na falha durante a missão', () {
+    int lost(bool hunt) {
+      final g = Game(monday, random: rng)
+        ..xp = Game.xpForLevel(10)
+        ..travelToRegion(2);
+      g.hp = g.maxHp;
+      if (hunt) g.startHunt(0);
+      g.addTask('A', TaskType.daily);
+      g.closeDays(monday + 1);
+      return g.maxHp - g.hp;
+    }
+
+    expect([lost(false), lost(true)], [38, 65]);
+  });
+
+  test('save antigo: monstro ferido vira missão, intacto não', () {
+    Map<String, dynamic> old() => g.toJson()
+      ..remove('hunting')
+      ..remove('unseenDamage');
+    expect(Game.fromJson(old()).hunting, isFalse);
+    g.monsterHpLeft -= 5;
+    final loaded = Game.fromJson(old());
+    expect([loaded.fighting, loaded.unseenDamage], [true, 0]);
+  });
 
   test('hábito rende menos a cada vez e zera na 5ª', () {
     final t = g.addTask('Água', TaskType.habit, difficulty: Difficulty.hard);
@@ -197,6 +246,7 @@ void main() {
 
   test('salvar e carregar preserva tudo; lixo é recusado', () {
     rng.value = 0;
+    g.startHunt(1);
     g.monsterHpLeft = 1;
     g.toggle(g.addTask('A', TaskType.daily, weekdays: {1, 3}));
     g.addTask('B', TaskType.todo);
@@ -216,6 +266,10 @@ void main() {
       ];
       final habit = g.addTask('h', TaskType.habit);
       for (var d = 0; d < 30; d++) {
+        if (!g.fighting) {
+          g.endHunt();
+          g.startHunt(0);
+        }
         for (final t in dailies) {
           g.toggle(t);
         }

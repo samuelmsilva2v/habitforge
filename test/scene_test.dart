@@ -44,8 +44,7 @@ void main() {
       await step(
         copy((j) {
           j['vocation'] = v?.name;
-          j['monster'] = 1;
-          j['xp'] = g.xp + 1;
+          j['monsterHpLeft'] = 0;
         }),
       );
       await step(copy((j) => j['hp'] = g.hp - 5));

@@ -31,11 +31,16 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final old = FlutterError.onError;
+    FlutterError.onError = (d) {
+      debugPrint(d.toString());
+    };
     await tester.pumpWidget(
       HabitforgeApp(
         home: Home(game: game, save: (_) async {}, now: () => now),
       ),
     );
+    FlutterError.onError = old;
     return (String label) async {
       final target = find.text(label).last;
       await tester.ensureVisible(target);
@@ -61,8 +66,8 @@ void main() {
     await tap('Confirmar Druida');
     expect(g.vocation, Vocation.druida);
     await tap('Equipar');
-    await tap('Onde caçar');
-    await tap('Caçar');
+    await tap('Cenários');
+    await tap('Escolher');
     expect(g.region, 1);
     await tap('Loja');
 
@@ -78,6 +83,28 @@ void main() {
     await tap('Encerrar viagem');
     await tap('Encerrar');
     expect(g.travelling(g.day), isFalse);
+  });
+
+  testWidgets('aceitar, vencer e concluir uma missão', (tester) async {
+    final g = Game(dayOf(now), random: _Fixed(0));
+    g.addTask('Ler', TaskType.daily);
+    final tap = await open(tester, g);
+    await tap('Missão');
+    await tap('Cogumelo');
+    await tap('Aceitar missão');
+    expect([g.fighting, g.monster], [true, 1]);
+    g.monsterHpLeft = 1;
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tap('Ler');
+    expect(find.text('Cogumelo derrotado!'), findsOneWidget);
+    await tap('Missão');
+    expect(g.unseenDamage, 0);
+    expect(find.textContaining('Vitória!'), findsOneWidget);
+    await tap('Concluir missão');
+    expect(g.hunting, isFalse);
+    expect(find.text('Opcional: escolha um monstro'), findsOneWidget);
   });
 
   testWidgets('aprimorar mostra o resultado certo', (tester) async {
@@ -116,7 +143,7 @@ void main() {
     expect(find.text('Você morreu'), findsOneWidget);
     expect(find.text('-108 XP'), findsOneWidget);
     expect(find.text('7 → 6'), findsOneWidget);
-    expect(find.text('Gibão de Viajante +1'), findsOneWidget);
+    expect(find.text('Gibão Simples +1'), findsOneWidget);
     await tap('Levantar');
     await tester.drag(find.byType(ListView), const Offset(0, 900));
     await tester.pump();

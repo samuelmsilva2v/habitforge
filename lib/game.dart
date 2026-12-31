@@ -12,22 +12,18 @@ enum Vocation { cavaleiro, sentinela, druida, feiticeiro }
 
 enum Slot { arma, armadura, capacete, escudo }
 
-const regionNames = ['Campos de Auren', 'Bosque Velho', 'Ruínas Submersas'];
+const regionNames = ['Campos', 'Bosque', 'Ruínas'];
 
 const regionMonsters = [
-  ['Rato de Celeiro', 'Cogumelo Errante'],
-  ['Saqueador da Mata', 'Olho Alado'],
-  ['Guarda Afogado'],
+  ['Rato', 'Cogumelo'],
+  ['Saqueador', 'Olho Alado'],
+  ['Guarda'],
 ];
 const itemNames = {
-  Slot.arma: ['Lâmina de Viajante', 'Lâmina do Bosque', 'Lâmina das Marés'],
-  Slot.armadura: [
-    'Gibão de Viajante',
-    'Couraça do Bosque',
-    'Couraça das Marés',
-  ],
-  Slot.capacete: ['Capuz de Viajante', 'Elmo do Bosque', 'Elmo das Marés'],
-  Slot.escudo: ['Broquel de Viajante', 'Escudo do Bosque', 'Escudo das Marés'],
+  Slot.arma: ['Lâmina Simples', 'Lâmina Reforçada', 'Lâmina Superior'],
+  Slot.armadura: ['Gibão Simples', 'Couraça Reforçada', 'Couraça Superior'],
+  Slot.capacete: ['Capuz Simples', 'Elmo Reforçado', 'Elmo Superior'],
+  Slot.escudo: ['Broquel Simples', 'Escudo Reforçado', 'Escudo Superior'],
 };
 
 /// Número do dia local, que só vira às [dayStartHour].
@@ -73,9 +69,10 @@ class Item {
 
 /// O que uma conclusão rendeu, para desmarcar devolver exatamente isso.
 class Receipt {
-  Receipt(this.xp, this.gold, this.hp, this.damage, this.itemId);
+  Receipt(this.xp, this.gold, this.hp, this.damage, this.itemId, this.kill);
   final int xp, gold, hp, damage;
   final int? itemId;
+  final bool kill;
 
   Map<String, dynamic> toJson() => {
     'xp': xp,
@@ -83,9 +80,16 @@ class Receipt {
     'hp': hp,
     'damage': damage,
     'itemId': itemId,
+    'kill': kill,
   };
-  factory Receipt.fromJson(Map<String, dynamic> j) =>
-      Receipt(j['xp'], j['gold'], j['hp'], j['damage'], j['itemId']);
+  factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(
+    j['xp'],
+    j['gold'],
+    j['hp'],
+    j['damage'],
+    j['itemId'],
+    j['kill'] ?? false,
+  );
 }
 
 class Task {
@@ -168,7 +172,7 @@ class Corpse {
 class Game {
   Game(this.day, {Random? random}) : random = random ?? Random() {
     hp = maxHp;
-    _spawn();
+    endHunt();
   }
 
   final Random random;
@@ -178,6 +182,12 @@ class Game {
   int xp = 0, gold = 0, potions = 0, streak = 0, deaths = 0, respecs = 0;
   int region = 0, monster = 0, monsterHpLeft = 0, _nextId = 1;
   late int hp;
+
+  /// Missão aceita; com o monstro em zero, falta só concluí-la.
+  bool hunting = false;
+
+  /// Dano causado desde a última visita à tela da missão.
+  int unseenDamage = 0;
   bool blessed = false;
   Vocation? vocation;
   int? travelFrom, travelTo;
@@ -191,7 +201,7 @@ class Game {
   List<Task> tasks = [];
   List<Item> bag = [];
   Map<Slot, Item> equipped = {};
-  List<String> log = ['Você chega a Auren com pouco mais que coragem.'];
+  List<String> log = ['Sua jornada começa.'];
 
   // ---------- Valores derivados ----------
 
@@ -255,6 +265,7 @@ class Game {
   int get monsterMaxHp =>
       (monsterHp * (1 + 0.05 * (level - 1)) * regionPower[region]).round();
   String get monsterName => regionMonsters[region][monster];
+  bool get fighting => hunting && monsterHpLeft > 0;
 
   bool travelling(int d) =>
       travelFrom != null && d >= travelFrom! && d <= travelTo!;
@@ -305,11 +316,18 @@ class Game {
     _gain((daily ? dailyXp : todoXp)[d], (daily ? dailyGold : todoGold)[d]);
     var damage = 0;
     Item? loot;
-    if (daily || vocation == Vocation.sentinela) {
+    if (fighting && (daily || vocation == Vocation.sentinela)) {
       (damage, loot) = _hit(dailyDamage[d]);
     }
     t.doneDay = day;
-    t.receipt = Receipt(xp - xp0, gold - gold0, hp - hp0, damage, loot?.id);
+    t.receipt = Receipt(
+      xp - xp0,
+      gold - gold0,
+      hp - hp0,
+      damage,
+      loot?.id,
+      damage > 0 && !fighting,
+    );
   }
 
   void _undo(Task t) {
@@ -320,7 +338,11 @@ class Game {
     gold = max(0, gold - r.gold);
     _loseXp(r.xp);
     hp = (hp - r.hp).clamp(1, maxHp);
-    monsterHpLeft = min(monsterMaxHp, monsterHpLeft + r.damage);
+    // Só desmarcar o golpe final revive o monstro: a vitória está nele.
+    if (fighting || (hunting && r.kill)) {
+      monsterHpLeft = min(monsterMaxHp, monsterHpLeft + r.damage);
+      unseenDamage = max(0, unseenDamage - r.damage);
+    }
     bag.removeWhere((i) => i.id == r.itemId);
     equipped.removeWhere((_, i) => i.id == r.itemId);
     _clampHp();
@@ -342,7 +364,7 @@ class Game {
     }
     final d = t.difficulty.index;
     _gain(habitXp[d] * habitYield[n], habitGold[d] * habitYield[n]);
-    _hit(habitDamage[d] * habitYield[n]);
+    if (fighting) _hit(habitDamage[d] * habitYield[n]);
   }
 
   // ---------- Virada do dia ----------
@@ -403,7 +425,7 @@ class Game {
           fullMissDamage *
           share /
           due.length *
-          regionPower[region] *
+          (fighting ? regionPower[region] : 1) *
           _guard,
       missed.length == 1
           ? missed.first.title
@@ -415,8 +437,11 @@ class Game {
 
   void _gain(num baseXp, num baseGold) {
     final before = level;
-    xp += (baseXp * xpMult).round();
-    gold += (baseGold * goldMult).round();
+    final moreXp = (baseXp * xpMult).round();
+    final moreGold = (baseGold * goldMult).round();
+    xp += moreXp;
+    gold += moreGold;
+    _say('Você ganha $moreXp de XP e $moreGold de ouro.');
     if (level > before) {
       hp = maxHp;
       _say('Você avançou do nível $before para o $level.');
@@ -424,8 +449,9 @@ class Game {
   }
 
   (int, Item?) _hit(num base) {
-    final damage = max(1, (base * damageMult).round());
+    final damage = min(monsterHpLeft, max(1, (base * damageMult).round()));
     monsterHpLeft -= damage;
+    unseenDamage += damage;
     if (monsterHpLeft > 0) {
       _say('$monsterName perde $damage de vida.');
       return (damage, null);
@@ -438,13 +464,23 @@ class Game {
       _say('Encontrado: ${loot.name}.');
     }
     _gain(monsterXp * regionPower[region], monsterGold * regionPower[region]);
-    _spawn();
     return (damage, loot);
   }
 
-  void _spawn() {
-    monster = random.nextInt(regionMonsters[region].length);
+  void startHunt(int m) {
+    if (hunting) return;
+    monster = m;
     monsterHpLeft = monsterMaxHp;
+    hunting = true;
+    _say('Você aceita a missão: $monsterName.');
+  }
+
+  /// Conclui ou abandona a missão.
+  void endHunt() {
+    hunting = false;
+    monster = 0;
+    monsterHpLeft = monsterMaxHp;
+    unseenDamage = 0;
   }
 
   void _heal(double fraction) =>
@@ -497,7 +533,7 @@ class Game {
     if (level < before) _say('Você caiu do nível $before para o $level.');
     if (level < regionLevels[region]) {
       region = 0;
-      _spawn();
+      endHunt();
     }
     monsterHpLeft = min(monsterHpLeft, monsterMaxHp);
     _clampHp();
@@ -541,8 +577,8 @@ class Game {
   void travelToRegion(int r) {
     if (r == region || level < regionLevels[r]) return;
     region = r;
-    _spawn();
-    _say('Você segue para ${regionNames[r]}.');
+    endHunt();
+    _say('Novo cenário: ${regionNames[r]}.');
   }
 
   void equip(Item i) {
@@ -617,6 +653,8 @@ class Game {
     'region': region,
     'monster': monster,
     'monsterHpLeft': monsterHpLeft,
+    'hunting': hunting,
+    'unseenDamage': unseenDamage,
     'nextId': _nextId,
     'blessed': blessed,
     'vocation': vocation?.name,
@@ -660,6 +698,9 @@ class Game {
       g.equipped[item.slot] = item;
     }
     g.monsterName; // valida região e monstro
+    // Antes das missões havia sempre um monstro: o já ferido vira missão.
+    g.hunting = j['hunting'] ?? g.monsterHpLeft < g.monsterMaxHp;
+    g.unseenDamage = j['unseenDamage'] ?? 0;
     if (g.xp < 0 || g.gold < 0 || g.potions < 0 || g.freePoints < 0) {
       throw const FormatException('Valores inválidos');
     }

@@ -218,7 +218,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         title: Row(
-          spacing: 8,
           children: [
             Disc(
               vocationInfo[v]?.$3 ?? Icons.shield_outlined,
@@ -230,7 +229,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ? context.scheme.onPrimary
                   : context.colors.onVocation,
             ),
-            Text('Nível ${game.level}'),
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  'Nível ${game.level}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
           ],
         ),
         actionsPadding: const EdgeInsets.only(right: 16),

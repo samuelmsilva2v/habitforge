@@ -36,11 +36,10 @@ class BattleScene extends FlameGame {
       _monster = _g.monster,
       _monsterHp = _g.monsterHpLeft,
       _hp = _g.hp,
-      _xp = _g.xp,
       _vocation = _g.vocation;
 
   Game _g;
-  int _region, _monster, _monsterHp, _hp, _xp;
+  int _region, _monster, _monsterHp, _hp;
   Vocation? _vocation;
   late final _Figure _hero = _Hero(() => _g);
   late final _Figure _enemy = _Figure();
@@ -104,7 +103,12 @@ class BattleScene extends FlameGame {
       ..size = Vector2.all(rat ? 64 : 150)
       ..anchor = Anchor(0.5, rat ? 1 : 101 / 150)
       ..scale = rat ? Vector2(-3, 3) : Vector2(-2, 2);
+    if (_monsterHp == 0) _enemyDie(name);
   }
+
+  /// Fica caído: a animação para no último quadro.
+  void _enemyDie(String name) =>
+      _enemy.animation = _strip(_enemySheet(name, 'death'));
 
   void _enemyDo(String name, String action) =>
       _enemy.play(_strip(_enemySheet(name, action)), _enemyIdle);
@@ -138,10 +142,7 @@ class BattleScene extends FlameGame {
   /// Compara com o estado anterior e anima o que mudou.
   void sync(Game g) {
     final sameMonster = g.region == _region && g.monster == _monster;
-    final moved = g.region != _region;
-    // Desfazer uma tarefa devolve vida ao monstro, mas tira XP do herói.
-    final killed =
-        !moved && g.xp > _xp && (!sameMonster || g.monsterHpLeft > _monsterHp);
+    final killed = sameMonster && _monsterHp > 0 && g.monsterHpLeft == 0;
     final hurt = g.hp < _hp;
     final hit = sameMonster && g.monsterHpLeft < _monsterHp;
     if (isLoaded) {
@@ -156,7 +157,11 @@ class BattleScene extends FlameGame {
           _float('-$damage', _hero.home, const Color(0xFFD33A2C));
         });
       } else if (killed) {
-        _heroAttack(() => _enemyDo(name, 'death'));
+        final damage = _monsterHp;
+        _heroAttack(() {
+          _enemyDie(name);
+          _float('-$damage', _enemy.home, Colors.white);
+        });
       } else if (hit) {
         final damage = _monsterHp - g.monsterHpLeft;
         _heroAttack(() {
@@ -171,12 +176,10 @@ class BattleScene extends FlameGame {
     _monster = g.monster;
     _monsterHp = g.monsterHpLeft;
     _hp = g.hp;
-    _xp = g.xp;
     _vocation = g.vocation;
     if (!isLoaded) return;
     if (newLook) _heroIdle();
-    // Depois da animação, o monstro novo entra por [_enemyIdle].
-    if (moved || (!sameMonster && !killed && !hurt)) _enemyIdle();
+    if (!sameMonster) _enemyIdle();
   }
 
   void _float(String text, Vector2 at, Color color) {
@@ -221,6 +224,43 @@ class BattleScene extends FlameGame {
     }
     super.render(canvas);
   }
+}
+
+/// Primeiro quadro parado de um personagem, para usar fora da cena.
+class Portrait extends StatelessWidget {
+  Portrait.hero(Vocation? v, {super.key, this.scale = 1.6})
+    : sheet = _heroSheet(v, 'idle'),
+      crop = const Rect.fromLTWH(48, 44, 54, 54);
+  Portrait.enemy(int region, int monster, {super.key, this.scale = 1.2})
+    : sheet = _enemySheet(_enemies[region][monster], 'idle'),
+      crop = _enemies[region][monster] == 'rato'
+          ? const Rect.fromLTWH(5, 10, 54, 54)
+          : const Rect.fromLTWH(48, 49, 54, 54);
+  final String sheet;
+  final Rect crop;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: crop.width * scale,
+    height: crop.height * scale,
+    child: ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.topLeft,
+        maxWidth: double.infinity,
+        maxHeight: double.infinity,
+        child: Transform.translate(
+          offset: -crop.topLeft * scale,
+          child: Image.asset(
+            'assets/images/$sheet',
+            scale: 1 / scale,
+            filterQuality: FilterQuality.none,
+            excludeFromSemantics: true,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Figure extends SpriteAnimationComponent {
