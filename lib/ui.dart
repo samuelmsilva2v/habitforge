@@ -581,7 +581,7 @@ Widget _art(String name, double size) => Image.asset(
   width: size,
   height: size,
   fit: BoxFit.contain,
-  filterQuality: FilterQuality.none,
+  filterQuality: FilterQuality.medium,
   excludeFromSemantics: true,
 );
 

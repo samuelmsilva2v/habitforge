@@ -63,22 +63,30 @@ List<(String, Color?)> _heroLayers(Game g, [Map<Look, int>? preview]) {
   Color tint(Look l) => lookColors[l]![look[l]!];
   final hair = look[Look.cabelo]!, beard = look[Look.barba]!;
   int? worn(Slot s) => preview == null ? g.equipped[s]?.tier : null;
-  final armor = worn(Slot.armadura), weapon = worn(Slot.arma);
+  final armor = worn(Slot.armadura) ?? 0, weapon = worn(Slot.arma);
   final shield = worn(Slot.escudo);
   final helmet = g.showHelmet ? worn(Slot.capacete) : null;
   return [
-    if (preview == null) ('capa_${g.vocation?.name ?? 'aventureiro'}', null),
+    // A armadura do último nível traz asas no lugar da capa.
+    if (armor == 3)
+      ('asas', null)
+    else if (preview == null)
+      ('capa_${g.vocation?.name ?? 'aventureiro'}', null),
     ('corpo', tint(Look.pele)),
-    ('roupa', tint(Look.roupa)),
-    ('botas', null),
-    if (armor != null) ('armadura_$armor', null),
-    ('rosto_${look[Look.rosto]! + 1}', null),
+    // Cada armadura tem o seu tecido, que recebe a cor da roupa.
+    ('roupa_$armor', tint(Look.roupa)),
+    ('armadura_$armor', null),
+    ('rosto_${look[Look.rosto]! + 1}', tint(Look.pele)),
+    ('olhos_${look[Look.rosto]! + 1}', null),
     if (beard > 0) ('barba_$beard', tint(Look.corCabelo)),
     if (helmet != null)
       ('capacete_$helmet', null)
     else if (hair > 0)
       ('cabelo_$hair', tint(Look.corCabelo)),
-    if (weapon != null) ('arma_$weapon', null),
+    if (weapon != null) ...[
+      ('arma_$weapon', null),
+      ('mao_$weapon', tint(Look.pele)),
+    ],
     if (shield != null) ('escudo_$shield', null),
   ];
 }
@@ -98,7 +106,7 @@ class BattleScene extends FlameGame {
   double get _floor => size.y * 0.9;
 
   @override
-  Color backgroundColor() => const Color(0xFF8FD3E8);
+  Color backgroundColor() => const Color(0xFF10181C);
 
   @override
   Future<void> onLoad() async {
@@ -240,6 +248,7 @@ class BattleScene extends FlameGame {
   }
 }
 
+/// Tamanho na tela; as imagens têm o dobro de pixels.
 const _artSize = 128.0;
 
 /// Pés dos personagens, na mesma linha em todas as imagens.
@@ -270,7 +279,7 @@ class HeroArt extends StatelessWidget {
             height: _artSize,
             color: tint,
             colorBlendMode: BlendMode.modulate,
-            filterQuality: FilterQuality.none,
+            filterQuality: FilterQuality.medium,
             gaplessPlayback: true,
             excludeFromSemantics: true,
           ),
@@ -282,13 +291,13 @@ class HeroArt extends StatelessWidget {
         child: FittedBox(
           child: _head
               ? SizedBox.square(
-                  dimension: 66,
+                  dimension: 34,
                   child: OverflowBox(
                     alignment: Alignment.topLeft,
                     maxWidth: _artSize,
                     maxHeight: _artSize,
                     child: Transform.translate(
-                      offset: const Offset(-28, -4),
+                      offset: const Offset(-48, -6),
                       child: art,
                     ),
                   ),
@@ -310,7 +319,7 @@ class EnemyArt extends StatelessWidget {
     'assets/images/enemies/${_enemies[region][monster]}_parado.png',
     width: size,
     height: size,
-    filterQuality: FilterQuality.none,
+    filterQuality: FilterQuality.medium,
     excludeFromSemantics: true,
   );
 }
@@ -362,7 +371,12 @@ class _Figure extends PositionComponent {
       );
     }
     for (final (image, paint) in layers) {
-      canvas.drawImage(image, Offset.zero, paint);
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        Offset.zero & const Size.square(_artSize),
+        paint..filterQuality = FilterQuality.medium,
+      );
     }
     if (_hurt > 0) canvas.restore();
     canvas.restore();
@@ -401,10 +415,10 @@ class _Hero extends _Figure {
           ? const Color(0xFFFFC94D)
           : Colors.white;
       canvas.drawOval(
-        const Rect.fromLTWH(26, 12, 78, 108),
+        const Rect.fromLTWH(28, 12, 70, 104),
         Paint()
-          ..color = glow.withValues(alpha: 0.35 + plus * 0.07)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+          ..color = glow.withValues(alpha: 0.2 + plus * 0.04)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
       );
     }
     super.render(canvas);

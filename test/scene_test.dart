@@ -62,6 +62,7 @@ void main() {
     bool has(String name) => File('assets/images/hero/$name.png').existsSync();
     for (var i = 1; i <= Look.rosto.options; i++) {
       expect(has('rosto_$i'), isTrue);
+      expect(has('olhos_$i'), isTrue);
     }
     for (final part in [Look.cabelo, Look.barba]) {
       for (var i = 1; i < part.options; i++) {
@@ -76,6 +77,12 @@ void main() {
         expect(has('${slot.name}_$tier'), isTrue);
       }
     }
+    for (var tier = 0; tier <= 3; tier++) {
+      expect(has('roupa_$tier'), isTrue);
+      expect(has('armadura_$tier'), isTrue);
+      if (tier > 0) expect(has('mao_$tier'), isTrue);
+    }
+    expect(has('asas'), isTrue);
     for (final v in ['aventureiro', ...Vocation.values.map((v) => v.name)]) {
       expect(has('capa_$v'), isTrue);
     }
