@@ -12,6 +12,20 @@ enum Vocation { cavaleiro, sentinela, druida, feiticeiro }
 
 enum Slot { arma, armadura, capacete, escudo }
 
+/// Aparência do herói e quantas opções há em cada parte. Em [cabelo] e
+/// [barba], a opção 0 é não ter.
+enum Look {
+  pele(6),
+  rosto(4),
+  cabelo(9),
+  corCabelo(8),
+  barba(4),
+  roupa(8);
+
+  const Look(this.options);
+  final int options;
+}
+
 const regionNames = ['Campos', 'Bosque', 'Ruínas'];
 
 const regionMonsters = [
@@ -201,6 +215,10 @@ class Game {
   List<Task> tasks = [];
   List<Item> bag = [];
   Map<Slot, Item> equipped = {};
+  Map<Look, int> look = {for (final l in Look.values) l: 0, Look.cabelo: 1};
+
+  /// O capacete vestido esconde o cabelo; desligado, só some do desenho.
+  bool showHelmet = true;
   List<String> log = ['Sua jornada começa.'];
 
   // ---------- Valores derivados ----------
@@ -665,6 +683,8 @@ class Game {
     'tasks': [for (final t in tasks) t.toJson()],
     'bag': [for (final i in bag) i.toJson()],
     'equipped': [for (final i in equipped.values) i.toJson()],
+    'look': {for (final e in look.entries) e.key.name: e.value},
+    'showHelmet': showHelmet,
     'log': log,
   };
 
@@ -697,6 +717,15 @@ class Game {
       final item = Item.fromJson(i);
       g.equipped[item.slot] = item;
     }
+    // Ausente nos dados de antes da personalização.
+    for (final MapEntry(:key, :value) in (j['look'] ?? {}).entries) {
+      final part = Look.values.byName(key);
+      if (value < 0 || value >= part.options) {
+        throw const FormatException('Aparência inválida');
+      }
+      g.look[part] = value;
+    }
+    g.showHelmet = j['showHelmet'] ?? true;
     g.monsterName; // valida região e monstro
     // Antes das missões havia sempre um monstro: o já ferido vira missão.
     g.hunting = j['hunting'] ?? g.monsterHpLeft < g.monsterMaxHp;

@@ -85,6 +85,32 @@ void main() {
     expect(g.travelling(g.day), isFalse);
   });
 
+  testWidgets('personalizar o herói', (tester) async {
+    final g = veteran(0)..equipped[Slot.capacete] = Item(1, Slot.capacete, 3);
+    final tap = await open(tester, g);
+    await tap('Personagem');
+    await tap('Personalizar');
+    for (final (label, part, value) in [
+      ('Cabelo 8', Look.cabelo, 8),
+      ('Sem cabelo', Look.cabelo, 0),
+      ('Barba 3', Look.barba, 3),
+      ('Pele 6', Look.pele, 5),
+      ('Roupa 2', Look.roupa, 1),
+    ]) {
+      final option = find.bySemanticsLabel(label);
+      await tester.ensureVisible(option);
+      await tester.pump();
+      await tester.tap(option);
+      await tester.pump();
+      expect(g.look[part], value, reason: label);
+      expect(tester.takeException(), isNull);
+    }
+    await tap('Mostrar capacete');
+    expect(g.showHelmet, isFalse);
+    final copy = Game.fromJson(g.toJson());
+    expect([copy.look, copy.showHelmet], [g.look, false]);
+  });
+
   testWidgets('aceitar, vencer e concluir uma missão', (tester) async {
     final g = Game(dayOf(now), random: _Fixed(0));
     g.addTask('Ler', TaskType.daily);

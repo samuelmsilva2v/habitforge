@@ -9,6 +9,10 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   testWidgets('a cena anima golpe, morte, dano e viagem', (tester) async {
     final g = Game(20000)..monster = 0;
+    for (final s in Slot.values) {
+      g.equipped[s] = Item(s.index + 1, s, s.index % 3 + 1);
+    }
+    g.look = {for (final l in Look.values) l: l.options - 1};
     Game copy(void Function(Map<String, dynamic>) edit) {
       final j = g.toJson();
       edit(j);
@@ -51,6 +55,29 @@ void main() {
       await step(copy((j) => j['region'] = 1));
       await step(copy((j) => j['region'] = 2));
       await step(g);
+    }
+  });
+
+  test('toda opção de aparência tem imagem ou cor', () {
+    bool has(String name) => File('assets/images/hero/$name.png').existsSync();
+    for (var i = 1; i <= Look.rosto.options; i++) {
+      expect(has('rosto_$i'), isTrue);
+    }
+    for (final part in [Look.cabelo, Look.barba]) {
+      for (var i = 1; i < part.options; i++) {
+        expect(has('${part.name}_$i'), isTrue);
+      }
+    }
+    for (final MapEntry(:key, :value) in lookColors.entries) {
+      expect(value.length, key.options);
+    }
+    for (final slot in Slot.values) {
+      for (var tier = 1; tier <= 3; tier++) {
+        expect(has('${slot.name}_$tier'), isTrue);
+      }
+    }
+    for (final v in ['aventureiro', ...Vocation.values.map((v) => v.name)]) {
+      expect(has('capa_$v'), isTrue);
     }
   });
 

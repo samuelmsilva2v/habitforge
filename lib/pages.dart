@@ -299,7 +299,7 @@ class _HuntPageState extends State<HuntPage> {
             child: Row(
               spacing: 12,
               children: [
-                Portrait.enemy(g.region, m),
+                EnemyArt(g.region, m, size: 72),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,6 +352,108 @@ class _HuntPageState extends State<HuntPage> {
           context.scheme.onSecondaryContainer,
         ),
     ],
+  );
+}
+
+// ---------- Aparência ----------
+
+const _lookNames = {
+  Look.pele: 'Pele',
+  Look.rosto: 'Rosto',
+  Look.cabelo: 'Cabelo',
+  Look.corCabelo: 'Cor do cabelo e da barba',
+  Look.barba: 'Barba',
+  Look.roupa: 'Roupa',
+};
+
+class LookPage extends StatefulWidget {
+  const LookPage({super.key, required this.game, required this.act});
+  final Game game;
+  final Act act;
+  @override
+  State<LookPage> createState() => _LookPageState();
+}
+
+class _LookPageState extends State<LookPage> {
+  Game get g => widget.game;
+
+  void _change(VoidCallback change) {
+    widget.act(change);
+    setState(() {});
+  }
+
+  Widget _option(Look part, int i) {
+    final on = g.look[part] == i;
+    final color = lookColors[part]?[i];
+    final optional = part == Look.cabelo || part == Look.barba;
+    return Semantics(
+      button: true,
+      selected: on,
+      label: optional && i == 0
+          ? 'Sem ${_lookNames[part]!.toLowerCase()}'
+          : '${_lookNames[part]} ${optional ? i : i + 1}',
+      excludeSemantics: true,
+      onTap: () => _change(() => g.look[part] = i),
+      child: Panel(
+        color: on ? context.scheme.primaryContainer : null,
+        border: on ? context.scheme.primary : null,
+        borderWidth: on ? 2 : 1,
+        padding: const EdgeInsets.all(4),
+        onTap: () => _change(() => g.look[part] = i),
+        child: SizedBox.square(
+          dimension: color == null ? 64 : 40,
+          child: color == null
+              ? HeroArt.head(g, {...g.look, part: i}, size: 64)
+              : DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Personalizar')),
+    body: SafeArea(
+      child: Column(
+        children: [
+          HeroArt(g, size: 208),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  if (g.equipped[Slot.capacete] != null)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Mostrar capacete'),
+                      value: g.showHelmet,
+                      onChanged: (v) => _change(() => g.showHelmet = v),
+                    ),
+                  for (final part in Look.values) ...[
+                    Text(_lookNames[part]!, style: context.text.titleMedium),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (var i = 0; i < part.options; i++) _option(part, i),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

@@ -26,8 +26,10 @@ COMO TRABALHAR
 - Se eu pedir correção, refaça a mesma imagem mudando só o que pedi.
 
 ESTILO (vale para todas)
-- Ilustração 2D de jogo casual, formas arredondadas e simples, legível em 64 px.
-- Contorno escuro uniforme (#2B2430), cor chapada com um só nível de sombra.
+- Pixel art de jogo casual, formas arredondadas e simples.
+- Grade de 128x128: cada pixel do desenho é um quadrado de 8x8 na imagem de 1024x1024,
+  sempre alinhado à grade. Sem suavização, sem meio pixel, sem pixels de outro tamanho.
+- Contorno escuro de 1 pixel do desenho (#2B2430), cor chapada com um só nível de sombra.
 - Luz vindo de cima, à esquerda. Cores vivas e alegres, nada sombrio.
 - Fantasia genérica e original. Não imite personagens, marcas ou jogos existentes.
 - Sem texto, letras, números, logotipo, moldura, chão ou sombra projetada.
@@ -42,9 +44,13 @@ REGRAS DAS CAMADAS (imagens 1 a 33)
 - Mesma tela, mesma escala, mesma posição e mesma pose do molde.
 - Da imagem 2 em diante, desenhe SOMENTE a peça pedida, no lugar exato em que ela
   fica sobre o molde. Não desenhe o corpo, nem partes dele, junto da peça.
+- Posições no molde (em px, a partir do canto superior esquerdo): cabeça de x 368 a 655
+  e y 120 a 447; rosto virado para a direita, entre x 430 e 640 e y 230 e 420; punho da
+  ARMA à direita da imagem, em x 720 e y 700; antebraço do ESCUDO na frente do peito,
+  de x 310 a 530 e y 580 a 670; pés em y 951.
 - Não centralize nem amplie a peça: ela ocupa só o seu lugar, e o resto fica vazio.
 - As peças do mesmo tipo são trocáveis entre si: mesmo encaixe em todas.
-- Corpo, cabelos e barbas são em tons de cinza claro, com sombras em cinza médio,
+- Corpo, roupa de baixo, cabelos e barbas são em tons de cinza claro, com sombras em cinza médio,
   porque o app aplica a cor escolhida pela pessoa. O contorno continua escuro.
 
 === PERSONAGEM ===
@@ -52,11 +58,18 @@ REGRAS DAS CAMADAS (imagens 1 a 33)
 CORPO
 1. corpo.png - Molde: aventureiro de corpo inteiro, neutro, sem gênero definido,
    proporção de 3 cabeças de altura. Em pé, virado 3/4 para a direita, pés no chão,
-   braços levemente afastados do tronco. A mão mais próxima de quem olha fica fechada,
-   pronta para segurar um cabo; o outro antebraço fica à frente, pronto para um escudo.
+   pés afastados. O braço à esquerda da imagem fica dobrado na frente do peito, pronto
+   para um escudo; o braço à direita fica estendido para baixo, com o punho fechado,
+   pronto para segurar um cabo.
    Careca, sem olhos, boca, sobrancelhas ou barba. Veste só camiseta e calça justas
-   e lisas. Pele e roupa em cinza claro. Pés a 60 px da borda inferior e topo da
-   cabeça a 200 px da borda superior, para sobrar espaço para cabelos e elmos.
+   e lisas. Pele e roupa em cinza claro. Pés a 72 px da borda inferior e topo da
+   cabeça a 120 px da borda superior, para sobrar espaço para cabelos e elmos.
+
+ROUPA DE BAIXO (sobre o corpo e embaixo da armadura; cobre exatamente a camiseta e a
+calça do molde, sem mudar a silhueta)
+1A. roupa.png - Camiseta e calça lisas, em cinza, para receber cor. Deixe vazio onde o
+    braço dobrado passa na frente do peito.
+1B. botas.png - Botas simples de couro marrom, cobrindo os dois pés por inteiro.
 
 ROSTOS (olhos, sobrancelhas e boca; em cores normais)
 2. rosto_1.png - Simpático, sorriso leve.
@@ -70,7 +83,8 @@ CABELOS (em cinza, para receber cor)
 8. cabelo_3.png - Raspado nas laterais, volume em cima.
 9. cabelo_4.png - Cacheado médio.
 10. cabelo_5.png - Black power.
-11. cabelo_6.png - Longo e liso, caindo atrás dos ombros.
+11. cabelo_6.png - Longo e liso, caindo atrás dos ombros: desenhe só a parte que
+    aparece, sem cobrir ombros nem peito.
 12. cabelo_7.png - Rabo de cavalo.
 13. cabelo_8.png - Tranças.
 
@@ -94,10 +108,10 @@ ser clara só pela silhueta e pelo material)
 25. veste_capacete_1.png - Capuz de tecido. Cobre todo o cabelo e deixa o rosto livre.
 26. veste_capacete_2.png - Elmo de ferro aberto. Cobre o cabelo e deixa o rosto livre.
 27. veste_capacete_3.png - Elmo polido com penacho e dourado, rosto livre.
-28. veste_arma_1.png - Espada curta simples, com o cabo encaixado na mão fechada.
+28. veste_arma_1.png - Espada curta simples, com o cabo no punho à direita, lâmina para cima.
 29. veste_arma_2.png - Espada larga de aço, mesmo encaixe.
 30. veste_arma_3.png - Espada ornamentada com brilho azul, mesmo encaixe.
-31. veste_escudo_1.png - Broquel redondo de madeira, no outro antebraço.
+31. veste_escudo_1.png - Broquel redondo de madeira, no antebraço na frente do peito.
 32. veste_escudo_2.png - Escudo de madeira com borda de ferro, mesmo encaixe.
 33. veste_escudo_3.png - Escudo de metal polido com detalhes dourados, mesmo encaixe.
 

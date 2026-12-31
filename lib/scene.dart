@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'dart:ui' as ui;
+
 import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
 import 'package:flame/game.dart' hide Game;
@@ -5,12 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game.dart';
 
-/// Camadas do cenário e a faixa vertical da imagem que aparece na cena.
-const _scenery = [
-  (['campos_1', 'campos_2', 'campos_3'], 56.0, 216.0),
-  (['bosque_1', 'bosque_2'], 55.0, 220.0),
-  (['ruinas_1', 'ruinas_2', 'ruinas_3'], 33.0, 192.0),
-];
+const _scenery = ['campos', 'bosque', 'ruinas'];
 
 /// Na ordem de [regionMonsters].
 const _enemies = [
@@ -19,6 +17,38 @@ const _enemies = [
   ['guarda'],
 ];
 
+/// Cores que multiplicam as camadas em cinza do herói.
+const lookColors = {
+  Look.pele: [
+    Color(0xFFF7D7B5),
+    Color(0xFFF2C9A1),
+    Color(0xFFE0AC7E),
+    Color(0xFFB97A4B),
+    Color(0xFF8D5A36),
+    Color(0xFF65402B),
+  ],
+  Look.corCabelo: [
+    Color(0xFF8A5A2B),
+    Color(0xFF5A3A22),
+    Color(0xFF4A4550),
+    Color(0xFFE0B04A),
+    Color(0xFFD9483B),
+    Color(0xFFD8D8DE),
+    Color(0xFF4F7FD0),
+    Color(0xFFB565C9),
+  ],
+  Look.roupa: [
+    Color(0xFF4F7FB5),
+    Color(0xFF5E9A5A),
+    Color(0xFFC9584C),
+    Color(0xFFC9B27A),
+    Color(0xFF9A6AB0),
+    Color(0xFFE08A3C),
+    Color(0xFF6B7280),
+    Color(0xFFE6E1D6),
+  ],
+};
+
 Color vocationColor(Vocation v) => switch (v) {
   Vocation.cavaleiro => const Color(0xFFC92A2A),
   Vocation.sentinela => const Color(0xFF1D6C2E),
@@ -26,25 +56,46 @@ Color vocationColor(Vocation v) => switch (v) {
   Vocation.feiticeiro => const Color(0xFF6E3CBC),
 };
 
-String _heroSheet(Vocation? v, String action) =>
-    'hero/${v?.name ?? 'aventureiro'}_$action.png';
-String _enemySheet(String name, String action) => 'enemies/${name}_$action.png';
+/// Camadas do herói, de trás para a frente, todas do mesmo tamanho.
+/// Com [preview], mostra só essa aparência, sem equipamento.
+List<(String, Color?)> _heroLayers(Game g, [Map<Look, int>? preview]) {
+  final look = preview ?? g.look;
+  Color tint(Look l) => lookColors[l]![look[l]!];
+  final hair = look[Look.cabelo]!, beard = look[Look.barba]!;
+  int? worn(Slot s) => preview == null ? g.equipped[s]?.tier : null;
+  final armor = worn(Slot.armadura), weapon = worn(Slot.arma);
+  final shield = worn(Slot.escudo);
+  final helmet = g.showHelmet ? worn(Slot.capacete) : null;
+  return [
+    if (preview == null) ('capa_${g.vocation?.name ?? 'aventureiro'}', null),
+    ('corpo', tint(Look.pele)),
+    ('roupa', tint(Look.roupa)),
+    ('botas', null),
+    if (armor != null) ('armadura_$armor', null),
+    ('rosto_${look[Look.rosto]! + 1}', null),
+    if (beard > 0) ('barba_$beard', tint(Look.corCabelo)),
+    if (helmet != null)
+      ('capacete_$helmet', null)
+    else if (hair > 0)
+      ('cabelo_$hair', tint(Look.corCabelo)),
+    if (weapon != null) ('arma_$weapon', null),
+    if (shield != null) ('escudo_$shield', null),
+  ];
+}
 
 class BattleScene extends FlameGame {
   BattleScene(this._g)
     : _region = _g.region,
       _monster = _g.monster,
       _monsterHp = _g.monsterHpLeft,
-      _hp = _g.hp,
-      _vocation = _g.vocation;
+      _hp = _g.hp;
 
   Game _g;
   int _region, _monster, _monsterHp, _hp;
-  Vocation? _vocation;
   late final _Figure _hero = _Hero(() => _g);
   late final _Figure _enemy = _Figure();
 
-  double get _floor => size.y * 0.84;
+  double get _floor => size.y * 0.9;
 
   @override
   Color backgroundColor() => const Color(0xFF8FD3E8);
@@ -52,18 +103,21 @@ class BattleScene extends FlameGame {
   @override
   Future<void> onLoad() async {
     await images.loadAll([
-      for (final (layers, _, _) in _scenery)
-        for (final l in layers) 'scenery/$l.png',
-      for (final v in [null, ...Vocation.values])
-        for (final a in ['idle', 'attack', 'hit']) _heroSheet(v, a),
+      for (final s in _scenery) 'scenery/$s.jpg',
+      for (final (name, _) in _heroLayers(_g)) 'hero/$name.png',
       for (final e in _enemies.expand((r) => r))
-        for (final a in ['idle', 'attack', 'hit', 'death']) _enemySheet(e, a),
+        for (final p in ['parado', 'dano', 'derrotado']) 'enemies/${e}_$p.png',
     ]);
-    _hero
-      ..size = Vector2.all(150)
-      ..anchor = const Anchor(0.5, 95 / 150)
-      ..scale = Vector2.all(2);
-    _heroIdle();
+    _hero.layers = [
+      for (final (name, tint) in _heroLayers(_g))
+        (
+          images.fromCache('hero/$name.png'),
+          Paint()
+            ..colorFilter = tint == null
+                ? null
+                : ColorFilter.mode(tint, BlendMode.modulate),
+        ),
+    ];
     _enemyIdle();
     addAll([_enemy, _hero]);
   }
@@ -71,55 +125,25 @@ class BattleScene extends FlameGame {
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    _hero.home = Vector2(size.x * 0.28, _floor);
-    _enemy.home = Vector2(size.x * 0.72, _floor);
+    _hero.home = Vector2(size.x * 0.27, _floor);
+    _enemy.home = Vector2(size.x * 0.73, _floor);
   }
 
-  /// Os quadros são quadrados, lado a lado na mesma imagem.
-  SpriteAnimation _strip(String path, {bool loop = false}) {
-    final image = images.fromCache(path);
-    return SpriteAnimation.fromFrameData(
-      image,
-      SpriteAnimationData.sequenced(
-        amount: image.width ~/ image.height,
-        stepTime: loop ? 0.13 : 0.09,
-        textureSize: Vector2.all(image.height.toDouble()),
-        loop: loop,
-      ),
-    );
-  }
+  void _enemyPose(String pose) => _enemy.layers = [
+    (
+      images.fromCache('enemies/${_enemies[_region][_monster]}_$pose.png'),
+      Paint(),
+    ),
+  ];
 
-  void _heroIdle() =>
-      _hero.animation = _strip(_heroSheet(_vocation, 'idle'), loop: true);
-
-  void _heroDo(String action) =>
-      _hero.play(_strip(_heroSheet(_vocation, action)), _heroIdle);
-
-  void _enemyIdle() {
-    final name = _enemies[_region][_monster];
-    final rat = name == 'rato'; // pacote com quadros menores
-    _enemy
-      ..animation = _strip(_enemySheet(name, 'idle'), loop: true)
-      ..size = Vector2.all(rat ? 64 : 150)
-      ..anchor = Anchor(0.5, rat ? 1 : 101 / 150)
-      ..scale = rat ? Vector2(-3, 3) : Vector2(-2, 2);
-    if (_monsterHp == 0) _enemyDie(name);
-  }
-
-  /// Fica caído: a animação para no último quadro.
-  void _enemyDie(String name) =>
-      _enemy.animation = _strip(_enemySheet(name, 'death'));
-
-  void _enemyDo(String name, String action) =>
-      _enemy.play(_strip(_enemySheet(name, action)), _enemyIdle);
+  void _enemyIdle() => _enemyPose(_monsterHp == 0 ? 'derrotado' : 'parado');
 
   void _after(double seconds, void Function() then) =>
       add(TimerComponent(period: seconds, removeOnFinish: true, onTick: then));
 
   /// Anima o golpe e chama [land] quando ele acerta.
   void _heroAttack(void Function() land) {
-    _heroDo('attack');
-    final v = _vocation;
+    final v = _g.vocation;
     if (v == null || v == Vocation.cavaleiro) {
       _hero.lunge(size.x * 0.2, hold: 0.16);
       _after(0.18, land);
@@ -127,9 +151,9 @@ class BattleScene extends FlameGame {
     }
     _after(0.18, () {
       add(
-        _Shot(v, _hero.home + Vector2(60, -44))..addAll([
+        _Shot(v, _hero.home + Vector2(40, -50))..addAll([
           MoveToEffect(
-            _enemy.home + Vector2(0, -44),
+            _enemy.home + Vector2(0, -50),
             EffectController(duration: 0.16),
           ),
           RemoveEffect(delay: 0.16),
@@ -146,39 +170,36 @@ class BattleScene extends FlameGame {
     final hurt = g.hp < _hp;
     final hit = sameMonster && g.monsterHpLeft < _monsterHp;
     if (isLoaded) {
-      final name = _enemies[_region][_monster];
       if (hurt) {
         final damage = _hp - g.hp;
-        _enemyDo(name, 'attack');
-        final archer = name == 'rato'; // atira de longe, no fim da animação
-        if (!archer) _enemy.lunge(-size.x * 0.2, hold: 0.5);
-        _after(archer ? 0.72 : 0.5, () {
-          _heroDo('hit');
+        _enemy.lunge(-size.x * 0.2, hold: 0.16);
+        _after(0.18, () {
+          _hero.shake();
           _float('-$damage', _hero.home, const Color(0xFFD33A2C));
         });
       } else if (killed) {
         final damage = _monsterHp;
         _heroAttack(() {
-          _enemyDie(name);
+          _enemy.shake();
+          _enemyPose('derrotado');
           _float('-$damage', _enemy.home, Colors.white);
         });
       } else if (hit) {
         final damage = _monsterHp - g.monsterHpLeft;
         _heroAttack(() {
-          _enemyDo(name, 'hit');
+          _enemy.shake();
+          _enemyPose('dano');
+          _after(0.45, _enemyIdle);
           _float('-$damage', _enemy.home, Colors.white);
         });
       }
     }
-    final newLook = g.vocation != _vocation;
     _g = g;
     _region = g.region;
     _monster = g.monster;
     _monsterHp = g.monsterHpLeft;
     _hp = g.hp;
-    _vocation = g.vocation;
     if (!isLoaded) return;
-    if (newLook) _heroIdle();
     if (!sameMonster) _enemyIdle();
   }
 
@@ -187,7 +208,7 @@ class BattleScene extends FlameGame {
       TextComponent(
         text: text,
         anchor: Anchor.center,
-        position: at - Vector2(0, 104),
+        position: at - Vector2(0, 124),
         textRenderer: TextPaint(
           style: TextStyle(
             color: color,
@@ -207,64 +228,103 @@ class BattleScene extends FlameGame {
   void render(Canvas canvas) {
     final w = size.x, h = size.y;
     canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
-    final (layers, top, bottom) = _scenery[_region];
-    final zoom = h / (bottom - top);
-    final paint = Paint()..isAntiAlias = false;
-    for (final l in layers) {
-      final image = images.fromCache('scenery/$l.png');
-      final iw = image.width.toDouble();
-      for (var x = 0.0; x < w; x += iw * zoom) {
-        canvas.drawImageRect(
-          image,
-          Rect.fromLTRB(0, top, iw, bottom),
-          Rect.fromLTWH(x, 0, iw * zoom, h),
-          paint,
-        );
-      }
-    }
+    final image = images.fromCache('scenery/${_scenery[_region]}.jpg');
+    paintImage(
+      canvas: canvas,
+      rect: Rect.fromLTWH(0, 0, w, h),
+      image: image,
+      fit: BoxFit.cover,
+      alignment: Alignment.bottomCenter,
+    );
     super.render(canvas);
   }
 }
 
-/// Primeiro quadro parado de um personagem, para usar fora da cena.
-class Portrait extends StatelessWidget {
-  Portrait.hero(Vocation? v, {super.key, this.scale = 1.6})
-    : sheet = _heroSheet(v, 'idle'),
-      crop = const Rect.fromLTWH(48, 44, 54, 54);
-  Portrait.enemy(int region, int monster, {super.key, this.scale = 1.2})
-    : sheet = _enemySheet(_enemies[region][monster], 'idle'),
-      crop = _enemies[region][monster] == 'rato'
-          ? const Rect.fromLTWH(5, 10, 54, 54)
-          : const Rect.fromLTWH(48, 49, 54, 54);
-  final String sheet;
-  final Rect crop;
-  final double scale;
+const _artSize = 128.0;
+
+/// Pés dos personagens, na mesma linha em todas as imagens.
+const _feet = 119.0;
+
+/// O herói com a aparência e os equipamentos atuais.
+class HeroArt extends StatelessWidget {
+  const HeroArt(this.game, {super.key, required this.size})
+    : preview = null,
+      _head = false;
+
+  /// Só a cabeça, sem equipamento, para comparar opções de [preview].
+  const HeroArt.head(this.game, this.preview, {super.key, required this.size})
+    : _head = true;
+  final Game game;
+  final Map<Look, int>? preview;
+  final double size;
+  final bool _head;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: crop.width * scale,
-    height: crop.height * scale,
-    child: ClipRect(
-      child: OverflowBox(
-        alignment: Alignment.topLeft,
-        maxWidth: double.infinity,
-        maxHeight: double.infinity,
-        child: Transform.translate(
-          offset: -crop.topLeft * scale,
-          child: Image.asset(
-            'assets/images/$sheet',
-            scale: 1 / scale,
+  Widget build(BuildContext context) {
+    final art = Stack(
+      children: [
+        for (final (name, tint) in _heroLayers(game, preview))
+          Image.asset(
+            'assets/images/hero/$name.png',
+            width: _artSize,
+            height: _artSize,
+            color: tint,
+            colorBlendMode: BlendMode.modulate,
             filterQuality: FilterQuality.none,
+            gaplessPlayback: true,
             excludeFromSemantics: true,
           ),
+      ],
+    );
+    return SizedBox.square(
+      dimension: size,
+      child: ClipRect(
+        child: FittedBox(
+          child: _head
+              ? SizedBox.square(
+                  dimension: 66,
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    maxWidth: _artSize,
+                    maxHeight: _artSize,
+                    child: Transform.translate(
+                      offset: const Offset(-28, -4),
+                      child: art,
+                    ),
+                  ),
+                )
+              : art,
         ),
       ),
-    ),
+    );
+  }
+}
+
+class EnemyArt extends StatelessWidget {
+  const EnemyArt(this.region, this.monster, {super.key, required this.size});
+  final int region, monster;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/enemies/${_enemies[region][monster]}_parado.png',
+    width: size,
+    height: size,
+    filterQuality: FilterQuality.none,
+    excludeFromSemantics: true,
   );
 }
 
-class _Figure extends SpriteAnimationComponent {
-  _Figure() : super(size: Vector2.zero(), paint: Paint()..isAntiAlias = false);
+/// Desenho parado, movido por código: respira, avança e treme.
+class _Figure extends PositionComponent {
+  _Figure()
+    : super(
+        size: Vector2.all(_artSize),
+        anchor: const Anchor(0.5, _feet / _artSize),
+      );
+
+  List<(ui.Image, Paint)> layers = [];
+  double _time = 0, _hurt = 0;
 
   set home(Vector2 v) {
     removeAll(children.whereType<MoveByEffect>().toList());
@@ -275,9 +335,37 @@ class _Figure extends SpriteAnimationComponent {
   Vector2 get home => _home;
   Vector2 _home = Vector2.zero();
 
-  void play(SpriteAnimation once, void Function() then) {
-    animation = once;
-    animationTicker!.onComplete = then;
+  void shake() => _hurt = 0.35;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+    _hurt = max(0, _hurt - dt);
+  }
+
+  @override
+  void render(Canvas canvas) {
+    canvas
+      ..save()
+      ..translate(sin(_hurt * 50) * _hurt * 14, _feet)
+      ..scale(1, 1 + 0.012 * sin(_time * 3))
+      ..translate(0, -_feet);
+    if (_hurt > 0) {
+      canvas.saveLayer(
+        null,
+        Paint()
+          ..colorFilter = ColorFilter.mode(
+            const Color(0xFFD33A2C).withValues(alpha: _hurt),
+            BlendMode.srcATop,
+          ),
+      );
+    }
+    for (final (image, paint) in layers) {
+      canvas.drawImage(image, Offset.zero, paint);
+    }
+    if (_hurt > 0) canvas.restore();
+    canvas.restore();
   }
 
   void lunge(double dx, {required double hold}) {
@@ -313,10 +401,10 @@ class _Hero extends _Figure {
           ? const Color(0xFFFFC94D)
           : Colors.white;
       canvas.drawOval(
-        const Rect.fromLTWH(57, 50, 36, 48),
+        const Rect.fromLTWH(26, 12, 78, 108),
         Paint()
           ..color = glow.withValues(alpha: 0.35 + plus * 0.07)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
       );
     }
     super.render(canvas);

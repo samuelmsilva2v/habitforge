@@ -270,7 +270,16 @@ class _HeroTabState extends State<HeroTab> {
               Row(
                 spacing: 12,
                 children: [
-                  Portrait.hero(g.vocation),
+                  Semantics(
+                    button: true,
+                    label: 'Personalizar herói',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () =>
+                          openPage(context, LookPage(game: g, act: widget.act)),
+                      child: HeroArt(g, size: 104),
+                    ),
+                  ),
                   Expanded(
                     child: Column(
                       spacing: 8,
@@ -796,6 +805,7 @@ class _CharacterTabState extends State<CharacterTab> {
 
   @override
   Widget build(BuildContext context) => _TabList([
+    _look(),
     _vocation(),
     Choices(tray: true, [
       for (final (i, name) in ['Atributos', 'Equipar', 'Cenários'].indexed)
@@ -814,6 +824,30 @@ class _CharacterTabState extends State<CharacterTab> {
       _ => _regions(),
     },
   ]);
+
+  Widget _look() => Panel(
+    radius: 16,
+    child: Row(
+      spacing: 12,
+      children: [
+        HeroArt(game, size: 112),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              Text('Seu herói', style: context.text.titleMedium),
+              FilledButton(
+                onPressed: () =>
+                    openPage(context, LookPage(game: game, act: act)),
+                child: const Text('Personalizar'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _vocation() {
     final v = game.vocation;
